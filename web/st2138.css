@@ -12,4 +12,4 @@
 .st2138-lamps [data-st-lamp="fail"].st2138-lit::before { background: #ff3b2f; box-shadow: 0 0 8px #ff3b2f, 0 0 0 1px #000; }
 .st2138-count { margin: 6px 0; padding: 6px; border-radius: 2px; background: #06080a; color: #ffb43a; text-align: center;
   font: 700 14px var(--font-mono, ui-monospace, monospace); text-shadow: 0 0 4px rgba(255, 180, 58, 0.7); box-shadow: inset 0 1px 3px #000; }
-.st2138-tools .dv-btn, .st2138-test .dv-btn { width: 100%; margin-top: 6px; }
+.st2138-wide { width: 100%; margin-top: 6px; }

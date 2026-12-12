@@ -38,7 +38,7 @@ export class St2138View {
           <button type="button" class="dv-key" data-st="control" title="Consumers may set values and run commands (off: read only)">CONTROL</button>
         </div>
         <div class="st2138-mode" data-st-mode></div>
-        <button type="button" class="dv-btn" data-st-act="tool" title="The TAP's ST 2138 test tool (/ST2138)">TEST TOOL</button>
+        <button type="button" class="dv-key st2138-wide" data-st-act="tool" title="The TAP's ST 2138 test tool (/ST2138)">TEST TOOL</button>
         <i class="dv-screw dv-screw-bottom"></i>
       </section>
       <div class="dv-rack st2138-rack" data-st-list="mine"></div>
@@ -48,7 +48,7 @@ export class St2138View {
         <div class="st2138-lamps"><span data-st-lamp="pass">PASS</span><span data-st-lamp="fail">FAIL</span></div>
         <div class="st2138-count" data-st-count>—</div>
         <div class="st2138-sub" data-st-target></div>
-        <button type="button" class="dv-btn" data-st-act="run">RUN</button>
+        <button type="button" class="dv-key st2138-wide" data-st-act="run">RUN</button>
         <i class="dv-screw dv-screw-bottom"></i>
       </section>`;
     this.el.addEventListener('click', (e) => this.click(e));
