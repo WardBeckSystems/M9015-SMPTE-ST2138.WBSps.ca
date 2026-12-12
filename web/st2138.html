@@ -1,0 +1,293 @@
+<!doctype html>
+<!-- Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). -->
+<!-- The SMPTE ST 2138 test tool, served by the TAP at /ST2138 (user, 2026-12-12: "in the tap like the CBC application I
+     would like the SMPTE test tool to be created into a tool"): a rack like the CBC test set's, driven only by the TAP's
+     /api/st2138 routes (SMPTE-ST2138.WBSps.ca rust/).
+       PROVIDER  this TAP's ST 2138 REST provider (:9015): its lamps, its slots, CONTROL and ADVERTISE.
+       TARGET    the providers to test: this TAP, those heard on Bonjour, those added by hand (host:port).
+       TEST      RUN (the first 12 params of each slot) or FULL (every one): PASS / FAIL lamps, the counts, each slot.
+     Under the rack: what failed, and the target's devices (a slot's params and values, a value set, a command run). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SMPTE ST 2138 Test · Ward-Beck Audio Tap</title>
+<style>
+  :root {
+    --rack: #0a0b0d; --rail: #1b1d21; --face-hi: #24272c; --face: #17191c; --face-lo: #101113;
+    --ink: #eef2f6; --ink-2: #a9b4c0; --well: #06080a; --amber: #ffb43a; --amber-dim: #4a3510; --up: #9dff3a; --bad: #ff3b2f; --off: #1d2124;
+    --font: "Helvetica Neue", Helvetica, Arial, sans-serif; --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--rack); color: var(--ink); font: 13px/1.3 var(--font); min-height: 100vh; padding: 18px; }
+  .rack { display: flex; gap: 6px; padding: 10px 8px; background: var(--rail); border-radius: 4px; overflow-x: auto;
+    box-shadow: inset 0 0 0 1px #000, inset 0 2px 0 #2a2d33; }
+  .mod { flex: none; width: 210px; height: 470px; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px;
+    background: linear-gradient(180deg, var(--face-hi), var(--face) 45%, var(--face-lo)); border-radius: 3px;
+    box-shadow: inset 0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,0.12), 0 2px 4px rgba(0,0,0,0.7); }
+  .mod.wide { width: 300px; }
+  .mod-top, .mod-foot { display: flex; align-items: center; justify-content: space-between; font: 800 11px var(--font); letter-spacing: 1.5px; }
+  .mod-foot { margin-top: auto; justify-content: center; }
+  .screw { width: 11px; height: 11px; border-radius: 50%; background: radial-gradient(circle at 40% 35%, #555, #111 70%); box-shadow: 0 0 0 1.5px #c9ccd0; position: relative; }
+  .screw::before { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; transform: translate(-50%, -50%); background: #000; }
+  .lamps { display: flex; justify-content: space-around; }
+  .lamp { display: flex; flex-direction: column; align-items: center; gap: 4px; font: 700 9px var(--font); letter-spacing: 1px; }
+  .lamp i { width: 14px; height: 14px; border-radius: 50%; background: var(--off); box-shadow: inset 0 1px 2px #000, 0 0 0 1px #000; }
+  .lamp.ok i { background: var(--up); box-shadow: 0 0 8px var(--up), 0 0 0 1px #000; }
+  .lamp.warn i { background: var(--amber); box-shadow: 0 0 8px var(--amber), 0 0 0 1px #000; }
+  .lamp.bad i { background: var(--bad); box-shadow: 0 0 8px var(--bad), 0 0 0 1px #000; }
+  /* amber dot-matrix letters on black glass */
+  .screen { background: var(--well); border-radius: 2px; padding: 6px 7px; min-height: 28px; box-shadow: inset 0 1px 3px #000, 0 0 0 1px #000;
+    font: 700 12px/1.3 var(--mono); color: var(--amber); text-shadow: 0 0 4px rgba(255,180,58,0.7); text-transform: uppercase;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .screen.dim { color: var(--amber-dim); text-shadow: none; }
+  .screen.big { font-size: 20px; text-align: center; }
+  .screen.list { white-space: normal; flex: 1; overflow-y: auto; min-height: 0; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+  .row { display: flex; justify-content: space-between; gap: 6px; padding: 3px 5px; border-radius: 2px; cursor: pointer; }
+  .row:hover { background: #151a1f; }
+  .row.on { background: #2c2410; color: #fff2d6; }
+  .row small { color: #c8954a; font-size: 10px; text-shadow: none; }
+  .row.on small { color: var(--amber); }
+  .row.fail { color: var(--bad); text-shadow: 0 0 4px rgba(255,59,47,0.7); }
+  .row.pass { color: var(--up); text-shadow: 0 0 4px rgba(157,255,58,0.5); }
+  .row.pass small { color: #8fd65a; }
+  .row.fail small { color: #ff8a80; }
+  .screen.list, .fails { scrollbar-color: #3a3d41 #06080a; scrollbar-width: thin; }
+  .legend { font: 800 10px var(--font); letter-spacing: 1.5px; text-align: center; color: var(--ink-2); margin-bottom: -4px; }
+  .keys { display: flex; gap: 8px; justify-content: center; }
+  .key { width: 58px; height: 32px; border: 0; border-radius: 3px; cursor: pointer; font: 800 10px var(--font); letter-spacing: 1px; color: #ddd;
+    background: linear-gradient(180deg, #3a3d41, #1d1f22); box-shadow: inset 0 1px 0 #5b6066, 0 2px 0 #0b0c0d, 0 0 0 1px #000; }
+  .key:active { transform: translateY(1px); }
+  .key.on { color: #111; background: linear-gradient(180deg, #ffd27a, #e09412); box-shadow: inset 0 1px 0 #ffe9b8, 0 0 10px rgba(255,180,58,0.6), 0 0 0 1px #000; }
+  .key.warn.on { color: #fff; background: linear-gradient(180deg, #ff5a4c, #c4170d); box-shadow: 0 0 10px rgba(255,59,47,0.6), 0 0 0 1px #000; }
+  .key.wide { width: 84px; }
+  .key:disabled { opacity: 0.45; cursor: default; }
+  input.addr { width: 100%; background: var(--well); color: var(--amber); border: 0; border-radius: 2px; padding: 6px 7px; font: 700 12px var(--mono);
+    box-shadow: inset 0 1px 3px #000, 0 0 0 1px #000; }
+  .note { font: 600 10px var(--font); color: var(--ink-2); text-align: center; min-height: 1.3em; }
+  /* under the rack */
+  .panel { margin-top: 12px; display: grid; grid-template-columns: minmax(260px, 1fr) minmax(320px, 2fr); gap: 12px; }
+  .panel h3 { font: 800 11px var(--font); letter-spacing: 1.5px; color: var(--ink-2); margin-bottom: 6px; }
+  .panel .box { background: #0f1114; border-radius: 3px; padding: 10px; box-shadow: inset 0 0 0 1px #000; min-height: 120px; }
+  .fails { font: 11px/1.45 var(--mono); color: #ff8a80; white-space: pre-wrap; max-height: 50vh; overflow: auto; }
+  .fails .ok { color: var(--up); }
+  .notes { color: var(--ink-2); }
+  table { width: 100%; border-collapse: collapse; font: 12px var(--mono); }
+  td, th { text-align: left; padding: 3px 6px; border-bottom: 1px solid #1d2124; vertical-align: top; }
+  th { font: 800 10px var(--font); letter-spacing: 1px; color: var(--ink-2); }
+  td.v { color: var(--amber); word-break: break-all; }
+  td.rw { cursor: pointer; text-decoration: underline dotted; }
+  .slots { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+  .slots button { font: 700 11px var(--mono); padding: 3px 7px; border: 0; border-radius: 2px; background: #1d2124; color: var(--ink); cursor: pointer; }
+  .slots button.on { background: var(--amber); color: #111; }
+  .msg { font: 11px var(--mono); margin-top: 6px; color: var(--ink-2); }
+  .msg.bad { color: var(--bad); }
+  body.embed { padding: 0; background: transparent; min-height: 0; }
+  body.embed .panel { display: none; }
+  @media (max-width: 760px) { .panel { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="rack">
+  <section class="mod" aria-label="This TAP's ST 2138 provider">
+    <div class="mod-top"><span>WBS</span><i class="screw"></i><span id="port">:9015</span></div>
+    <div class="lamps">
+      <div class="lamp" id="lServe"><i></i>SERVE</div>
+      <div class="lamp" id="lAnn"><i></i>BONJOUR</div>
+      <div class="lamp" id="lCtl"><i></i>CONTROL</div>
+    </div>
+    <div class="screen" id="sProv">—</div>
+    <div class="screen" id="sProv2">—</div>
+    <div class="legend">THIS TAP</div>
+    <div class="keys">
+      <button type="button" class="key warn" id="kControl" title="Consumers may set values and run commands (off: read only, 403)">CONTROL</button>
+      <button type="button" class="key" id="kAdvertise" title="Announce this provider on Bonjour (_st2138._tcp)">ADVERT</button>
+    </div>
+    <div class="screen list" id="sMine" aria-label="This TAP's slots"></div>
+    <div class="mod-foot">ST 2138 PROVIDER</div>
+  </section>
+
+  <section class="mod wide" aria-label="The provider to test">
+    <div class="mod-top"><span>WBS</span><i class="screw"></i><span>TARGET</span></div>
+    <div class="screen list" id="sTargets"></div>
+    <input class="addr" id="addr" placeholder="HOST:PORT" spellcheck="false" aria-label="A provider, host:port or URL">
+    <div class="keys">
+      <button type="button" class="key" id="kAdd">ADD</button>
+      <button type="button" class="key" id="kForget" title="Forget the picked provider (added by hand)">FORGET</button>
+    </div>
+    <div class="mod-foot">PROVIDERS</div>
+  </section>
+
+  <section class="mod wide" aria-label="The test">
+    <div class="mod-top"><span>WBS</span><i class="screw"></i><span>ST 2138-A</span></div>
+    <div class="lamps">
+      <div class="lamp" id="lRun"><i></i>RUNNING</div>
+      <div class="lamp" id="lPass"><i></i>PASS</div>
+      <div class="lamp" id="lFail"><i></i>FAIL</div>
+    </div>
+    <div class="screen big" id="sCount">—</div>
+    <div class="screen" id="sTarget">PICK A PROVIDER</div>
+    <div class="keys">
+      <button type="button" class="key wide" id="kRun" title="Every slot: its model, the first 12 params of each by /param, /param-info, /value; /connect">RUN</button>
+      <button type="button" class="key wide" id="kFull" title="Every slot, every param">FULL</button>
+    </div>
+    <div class="screen list" id="sSlots" aria-label="Each slot's result"></div>
+    <div class="mod-foot">TEST</div>
+  </section>
+</div>
+
+<div class="panel">
+  <div>
+    <h3>WHAT FAILED</h3>
+    <div class="box fails" id="fails">Run a test.</div>
+  </div>
+  <div>
+    <h3 id="devTitle">DEVICES</h3>
+    <div class="box">
+      <div class="slots" id="slots"></div>
+      <div id="device">Pick a provider.</div>
+      <div class="msg" id="msg"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const API = "/api/st2138";
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
+
+let D = null;          // GET /api/st2138
+// a deep link: /ST2138#target=host:port&slot=7
+const H = new URLSearchParams(location.hash.slice(1));
+let target = H.get("target") ?? "";   // host:port picked
+let slot = H.has("slot") ? +H.get("slot") : null;   // the slot shown
+let editing = "";      // the oid being set
+
+const lamp = (el, cls) => { el.classList.remove("ok", "warn", "bad"); if (cls) el.classList.add(cls); };
+const post = (body) => fetch(API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+  .then((r) => r.json()).catch((e) => ({ error: String(e) }));
+
+function poll() {
+  const h = new URLSearchParams(); if (target) h.set("target", target); if (slot != null) h.set("slot", slot);
+  history.replaceState(null, "", `${location.pathname}${location.search}${h.toString() ? "#" + h : ""}`);
+  const q = target ? `?open=${encodeURIComponent(target)}${slot != null ? `&slot=${slot}` : ""}` : "";
+  fetch(API + q, { cache: "no-store" }).then((r) => r.json()).then((d) => { D = d; render(); })
+    .catch(() => { D = null; render(); });
+}
+
+/** A Catena value, short. */
+function show(v) {
+  if (!v || typeof v !== "object") return "—";
+  const [k, x] = Object.entries(v)[0] ?? [];
+  if (k === "struct_value") return Object.entries(x.fields ?? {}).map(([f, y]) => `${f}: ${show(y)}`).join(" · ");
+  if (k === "empty_value") return "(empty)";
+  return typeof x === "string" ? x : JSON.stringify(x);
+}
+
+function render() {
+  if (!D) { $("sProv").textContent = "NO TAP"; return; }
+  const tx = D.transmit ?? {}, rx = D.receive ?? {}, t = D.test;
+  // PROVIDER
+  $("port").textContent = `:${tx.port ?? "—"}`;
+  lamp($("lServe"), tx.port ? "ok" : "bad");
+  lamp($("lAnn"), tx.announced ? "ok" : null);
+  lamp($("lCtl"), tx.control ? "warn" : null);
+  $("kControl").classList.toggle("on", !!tx.control);
+  $("kAdvertise").classList.toggle("on", !!tx.advertise);
+  $("sProv").textContent = tx.port ? `${(tx.devices ?? []).length} SLOTS${tx.local_only ? " · LOCAL" : ""}` : "PORT TAKEN";
+  $("sProv2").textContent = `${tx.requests ?? 0} REQ · ${tx.streams ?? 0} PUSH`;
+  $("sMine").innerHTML = (tx.devices ?? []).map((d) => `<div class="row" data-mine="${d.slot}"><span>${d.slot} ${esc(d.module)}</span><small>${d.params}P ${d.commands}C</small></div>`).join("");
+  // TARGET
+  const provs = rx.providers ?? [];
+  if (!target && provs.length) target = provs[0].addr;
+  $("sTargets").innerHTML = provs.map((p) => `<div class="row${p.addr === target ? " on" : ""}" data-addr="${esc(p.addr)}">
+    <span>${esc(p.name)}</span><small>${p.mine ? "MINE" : p.heard ? "HEARD" : "ADDED"} ${esc(p.addr)}</small></div>`).join("") || '<div class="row"><span>LISTENING…</span></div>';
+  $("kForget").disabled = !(rx.manual ?? []).includes(target);
+  // TEST
+  const running = !!t?.running, mine = t && t.addr === target;
+  lamp($("lRun"), running ? "warn" : null);
+  lamp($("lPass"), mine && !running && t.fail === 0 && t.pass > 0 ? "ok" : null);
+  lamp($("lFail"), mine && !running && t.fail > 0 ? "bad" : null);
+  $("kRun").disabled = $("kFull").disabled = running || !target;
+  $("sTarget").textContent = target ? `${target}${mine && t.full ? " · FULL" : ""}` : "PICK A PROVIDER";
+  $("sTarget").classList.toggle("dim", !target);
+  $("sCount").textContent = mine ? (running ? "TESTING…" : `${t.pass} ✓ ${t.fail} ✗`) : "—";
+  $("sSlots").innerHTML = mine ? (t.by_slot ?? []).map((s) => {
+    const mod = (rx.open?.addr === target && (tx.devices ?? []).find((d) => d.slot === s.slot && target.startsWith("127.0.0.1")))?.module ?? "";
+    return `<div class="row ${s.fail ? "fail" : "pass"}" data-slot="${s.slot}"><span>SLOT ${s.slot} ${esc(mod)}</span><small>${s.pass}✓ ${s.fail}✗</small></div>`;
+  }).join("") : "";
+  // WHAT FAILED
+  if (mine && !running) {
+    const f = t.failures ?? [];
+    $("fails").innerHTML = (f.length ? f.map(esc).join("\n") : `<span class="ok">Every check passed: ${t.pass} checks, ${t.slots} slots, ${t.params} params.</span>`)
+      + ((t.notes ?? []).length ? `\n\n<span class="notes">${t.notes.map(esc).join("\n")}</span>` : "");
+  } else if (running) $("fails").textContent = "Testing…";
+  // DEVICES of the target
+  const o = rx.open;
+  $("devTitle").textContent = target ? `DEVICES · ${target}` : "DEVICES";
+  if (!o) { $("slots").innerHTML = ""; $("device").textContent = target ? "Reading…" : "Pick a provider."; return; }
+  const cur = o.slot;
+  $("slots").innerHTML = (o.slots ?? []).map((s) => `<button type="button" data-pick="${s}" class="${s === cur ? "on" : ""}">${s}</button>`).join("");
+  if (o.error) { $("device").innerHTML = `<span class="msg bad">${esc(o.error)}</span>`; return; }
+  const m = o.device ?? {};
+  if (document.activeElement?.classList?.contains("edit")) return; // not under the pointer while typing
+  const params = Object.entries(m.params ?? {}), cmds = Object.entries(m.commands ?? {});
+  const name = (p) => p?.name?.display_strings?.en ?? "";
+  const rows = params.map(([oid, p]) => {
+    const rw = !p.read_only && oid !== "product";
+    const val = editing === oid ? `<input class="addr edit" data-oid="${esc(oid)}" value="${esc(show(p.value))}">` : esc(show(p.value));
+    return `<tr><td>${esc(oid)}</td><td>${esc(p.type)}</td><td>${esc(name(p))}</td><td class="v${rw ? " rw" : ""}" ${rw ? `data-set="${esc(oid)}"` : oid.startsWith("get_") ? `data-get="${esc(oid)}"` : ""}>${val}${oid.startsWith("get_") ? " <small>(click: read)</small>" : ""}</td></tr>`;
+  }).join("");
+  const crows = cmds.map(([oid, c]) => `<tr><td>${esc(oid)}</td><td>${esc(c.type)}</td><td>${esc(name(c))}</td><td><button type="button" class="key" data-cmd="${esc(oid)}" data-type="${esc(c.type)}">RUN</button></td></tr>`).join("");
+  $("device").innerHTML = `<table><tr><th>OID</th><th>TYPE</th><th>NAME</th><th>VALUE</th></tr>${rows}${crows ? `<tr><th colspan="4">COMMANDS</th></tr>${crows}` : ""}</table>`;
+  const last = o.last;
+  if (last) { $("msg").textContent = `${last.ok ? "OK" : "✗"} ${last.what} ${last.ok ? (last.status ?? "") + " " + (last.answer ? show(last.answer.response ?? last.answer) : "") : last.error ?? ""}`; $("msg").classList.toggle("bad", !last.ok); }
+}
+
+/** Text typed into a value: as the param's type wants it. */
+function catena(type, text) {
+  if (type === "INT32") return { int32_value: Math.round(Number(text)) };
+  if (type === "FLOAT32") return { float32_value: Number(text) };
+  return { string_value: text };
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-addr],[data-pick],[data-set],[data-get],[data-cmd],[data-mine],[data-slot],button");
+  if (!t) return;
+  if (t.dataset.addr) { target = t.dataset.addr; slot = null; editing = ""; render(); poll(); return; }
+  if (t.dataset.pick) { slot = +t.dataset.pick; editing = ""; poll(); return; }
+  if (t.dataset.slot && D?.test?.addr === target) { slot = +t.dataset.slot; poll(); return; }
+  if (t.dataset.mine) { target = (D?.receive?.providers ?? []).find((p) => p.mine)?.addr ?? target; slot = +t.dataset.mine; poll(); return; }
+  if (t.dataset.set) { editing = t.dataset.set; render(); document.querySelector(".edit")?.focus(); return; }
+  if (t.dataset.get) { post({ get: { addr: target, slot: D?.receive?.open?.slot, oid: t.dataset.get } }).then(poll); return; }
+  if (t.dataset.cmd) {
+    const type = t.dataset.type;
+    let value;
+    if (type !== "EMPTY") { const s = prompt(`${t.dataset.cmd}: the value (${type})`, type === "STRING" ? "{}" : ""); if (s === null) return; value = catena(type, s); }
+    post({ command: { addr: target, slot: D?.receive?.open?.slot, oid: t.dataset.cmd, value } }).then(poll);
+    return;
+  }
+  switch (t.id) {
+    case "kControl": post({ control: !D?.transmit?.control }).then(poll); break;
+    case "kAdvertise": post({ advertise: !D?.transmit?.advertise }).then(poll); break;
+    case "kAdd": { const a = $("addr").value.trim(); if (!a) return; post({ add: a }).then((d) => { if (d.error) alert(d.error); else { target = a.replace(/^http:\/\//, "").split("/st2138-api")[0]; $("addr").value = ""; } poll(); }); break; }
+    case "kForget": post({ remove: target }).then(() => { target = ""; poll(); }); break;
+    case "kRun": case "kFull": post({ test: target, full: t.id === "kFull" }).then((d) => { if (d.error) alert(d.error); poll(); }); break;
+  }
+});
+document.addEventListener("keydown", (e) => {
+  const inp = e.target;
+  if (!inp.classList?.contains("edit")) { if (e.key === "Enter" && inp.id === "addr") $("kAdd").click(); return; }
+  if (e.key === "Escape") { editing = ""; render(); return; }
+  if (e.key !== "Enter") return;
+  const oid = inp.dataset.oid, p = D?.receive?.open?.device?.params?.[oid];
+  editing = "";
+  post({ set: { addr: target, slot: D?.receive?.open?.slot, oid, value: catena(p?.type, inp.value) } }).then(poll);
+});
+poll();
+setInterval(poll, 1500);
+</script>
+</body>
+</html>
