@@ -16,9 +16,10 @@
 
 import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
+import { tapBase } from '../../src/core/tap-base';
 
 /** The address of the local Tap. Why: the Tap serves /api/st2138 and /ST2138 on this port. */
-const DAEMON = 'http://localhost:8467';
+const DAEMON = tapBase();
 /** The poll interval (ms) while the face shows. */
 const POLL_MS = 2000;
 
