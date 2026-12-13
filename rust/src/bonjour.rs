@@ -43,6 +43,10 @@ pub(crate) fn heard() -> MutexGuard<'static, BTreeMap<String, (String, String)>>
 pub(crate) fn announce() {
     let want = state().advertise && !quiet() && serving().is_some_and(|(_, local)| !local);
     let mut a = ANNOUNCED.lock().unwrap_or_else(|e| e.into_inner());
+    // Nothing to announce and nothing to withdraw: no Bonjour daemon (it joins 224.0.0.251; Tap #9 local only).
+    if !want && a.is_none() {
+        return;
+    }
     let Some(d) = mdns() else { return };
     if want && a.is_none() {
         let name = format!("WBS ST 2138 {}", wbs_sdp::host_name());
@@ -66,6 +70,10 @@ pub(crate) fn announce() {
 ///
 /// Why: the consumer and the tester pick providers from this list.
 pub(crate) fn browse() {
+    // Local only (Tap #9): no Bonjour browse.
+    if !wbs_common::profile::receive() {
+        return;
+    }
     let Some(d) = mdns() else { return };
     let Ok(rx) = d.browse(SERVICE) else { return };
     while let Ok(ev) = rx.recv() {
