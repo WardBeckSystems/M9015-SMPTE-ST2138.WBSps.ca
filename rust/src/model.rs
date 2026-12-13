@@ -1,73 +1,83 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! A Tap module as an ST 2138 (Catena) device model: pure, no I/O.
+//! A Tap module as an ST 2138 (Catena) device model. No I/O.
 //!
-//! One device per module, in its own slot. Its params:
-//!   product        STRUCT, read only, minimal set: name, vendor, version, serial_number, st2138_sdk,
-//!                  st2138_sdk_version (the six ST 2138-A requires), all STRING
-//!   <parameter>    one per parameter the module declares in the Tap's registry (wbs_plugin::params): a bool is an
-//!                  INT32 with the shared on_off INT_CHOICE, a number an INT32 (INT_RANGE, whole steps) or a FLOAT32
-//!                  (FLOAT_RANGE), an enum a STRING with a strict STRING_CHOICE, text a STRING. Read only when the
-//!                  module gives it no POST. client_hints: wbs_path (the registry path), unit, on_air.
-//!   get_<path>     one per GET endpoint of the module: a read-only STRING, what GET answers (JSON text), read
-//!                  when asked (never inside the device model: reading every endpoint is no way to describe one)
+//! There is one device for each module, in its own slot. Its params:
+//! - product: STRUCT, read only, minimal set: name, vendor, version, serial_number, st2138_sdk, st2138_sdk_version
+//!   (the six that ST 2138-A requires), all STRING.
+//! - <parameter>: one for each parameter that the module declares in the Tap's registry (wbs_plugin::params). A bool is
+//!   an INT32 with the shared on_off INT_CHOICE. A number is an INT32 (INT_RANGE, whole steps) or a FLOAT32
+//!   (FLOAT_RANGE). An enum is a STRING with a strict STRING_CHOICE. Text is a STRING. It is read only when the module
+//!   gives it no POST. client_hints: wbs_path (the registry path), unit, on_air.
+//! - get_<path>: one for each GET endpoint of the module: a read-only STRING, the GET reply as JSON text. It is read
+//!   only when asked, never in the device model (a read of each endpoint is not a description).
+//!
 //! Its commands:
-//!   post_<path>    one per POST endpoint: a STRING (a JSON body) to the path; responds with what it answered
-//!   <action>       one per action parameter (a key that does something): EMPTY, no response
+//! - post_<path>: one for each POST endpoint: a STRING (a JSON body) to the path. The response is the reply of the path.
+//! - <action>: one for each action parameter (a key that does something): EMPTY, no response.
 //!
-//! The oids are the registry paths and endpoint paths made into simple oids (^[A-Za-z][A-Za-z0-9_]{0,30}$):
-//! "faders/3/level" → faders_3_level, "/api/faders" → get_faders / post_faders. Too long: cut, with a hash.
+//! The oids are the registry paths and the endpoint paths, made into simple oids (^[A-Za-z][A-Za-z0-9_]{0,30}$):
+//! "faders/3/level" → faders_3_level, "/api/faders" → get_faders / post_faders. A long oid is cut, with a hash.
+//!
+//! Why a separate file: the model is one job with no I/O, so that the tests and SMPTE's validator can check it.
+//! Used by server.rs (the routes), tap.rs (the modules), consumer.rs (the tester's checks) and lib.rs (SPEC).
 
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use wbs_plugin::params::{Entry, Kind};
 
+/// The four ST 2138-A access scopes. Why: each device declares them, so that a client can show them.
 pub const SCOPES: [&str; 4] = ["st2138:mon", "st2138:op", "st2138:cfg", "st2138:adm"];
+/// The default access scope (monitor). Why: the product struct and the reads use it.
 pub const DEFAULT_SCOPE: &str = "st2138:mon";
-/// the ST 2138-A release this follows (SMPTE/st2138-a VERSION)
+/// The ST 2138-A release that this crate follows (SMPTE/st2138-a VERSION). Why: the product struct and Bonjour give it.
 pub const SPEC: &str = "v1.2.1-pre-fcd";
+/// The SDK name in the product struct. Why: ST 2138-A requires st2138_sdk.
 pub const SDK: &str = "WBS ST 2138 (wbs-st2138)";
 
-/// One Tap module, as the provider sees it.
+/// One Tap module, as the provider sees it. Why: Device::new makes a device model from it.
 #[derive(Clone, Debug, Default)]
 pub struct Module {
     pub name: String,
     pub host: String,
     pub version: String,
-    /// (path, GET, POST)
+    /// (path, GET, POST).
     pub endpoints: Vec<(String, bool, bool)>,
     pub params: Vec<Entry>,
 }
 
-/// What an oid is.
+/// What an oid stands for. Why: the server routes a value, a set or a command by its kind.
 #[derive(Clone, Debug)]
 pub enum Item {
-    /// a registry parameter (a param)
+    /// A registry parameter (a param).
     Param(Entry),
-    /// a GET endpoint (a read-only STRING param)
+    /// A GET endpoint (a read-only STRING param).
     Get(String),
-    /// a POST endpoint (a command)
+    /// A POST endpoint (a command).
     Post(String),
-    /// an action parameter (a command)
+    /// An action parameter (a command).
     Action(Entry),
 }
 
-/// One slot's device: its oids.
+/// The device of one slot: its oids. Why: the server answers each slot from it.
 #[derive(Clone, Debug)]
 pub struct Device {
     pub slot: u16,
     pub module: Module,
     pub params: BTreeMap<String, Item>,
     pub commands: BTreeMap<String, Item>,
-    /// registry path → oid (for the push updates)
+    /// Registry path → oid (for the push updates).
     pub by_path: BTreeMap<String, String>,
 }
 
+/// Gives the FNV-1a hash of a text. Why: a cut oid keeps a short hash, so that two long names stay different.
 fn hash(s: &str) -> u32 {
-    // FNV-1a: stable across builds and machines
+    // FNV-1a: the same on each build and each machine.
     s.bytes().fold(0x811c9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x01000193))
 }
 
-/// A simple oid from any text: letters, digits, underscores; a letter first; 31 at most.
+/// Gives a simple oid from any text: letters, digits, underscores, a letter first, max. 31 characters.
+///
+/// Why: ST 2138-A allows only simple oids, and the Tap's paths have '/' and '-'.
 pub fn simple_oid(text: &str) -> String {
     let mut s: String = text.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
     while s.contains("__") {
@@ -85,12 +95,15 @@ pub fn simple_oid(text: &str) -> String {
     s
 }
 
+/// Tells if a text is a simple oid. Why: the tester checks each oid of a model.
 pub fn is_simple_oid(s: &str) -> bool {
     let b = s.as_bytes();
     !b.is_empty() && b.len() <= 31 && b[0].is_ascii_alphabetic() && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
 }
 
-/// The name an endpoint is known by ("/api/faders/meters" → "faders_meters"); None for a prefix (it needs an id).
+/// Gives the name of an endpoint ("/api/faders/meters" → "faders_meters"), or None for a prefix (it needs an id).
+///
+/// Why: get_<name> and post_<name> are made from it.
 fn endpoint_name(path: &str) -> Option<String> {
     if path.ends_with('/') {
         return None;
@@ -98,6 +111,7 @@ fn endpoint_name(path: &str) -> Option<String> {
     Some(path.trim_start_matches('/').trim_start_matches("api/").to_string())
 }
 
+/// Gives `want`, or `want` with a number, so that it is in neither map. Why: two paths can make the same oid.
 fn unique(map: &BTreeMap<String, Item>, other: &BTreeMap<String, Item>, want: String) -> String {
     if !map.contains_key(&want) && !other.contains_key(&want) && want != "product" {
         return want;
@@ -106,6 +120,9 @@ fn unique(map: &BTreeMap<String, Item>, other: &BTreeMap<String, Item>, want: St
 }
 
 impl Device {
+    /// Makes the device of a module in a slot: its params, commands and path map.
+    ///
+    /// Why: tap.rs makes one for each module, each 2 s at most.
     pub fn new(slot: u16, module: Module) -> Device {
         let mut params = BTreeMap::new();
         let mut commands = BTreeMap::new();
@@ -136,11 +153,14 @@ impl Device {
         Device { slot, module, params, commands, by_path }
     }
 
-    /// How many endpoints are prefixes (they need an id: not in the model).
+    /// Gives the number of endpoints that are prefixes (they need an id, so they are not in the model).
+    ///
+    /// Why: the status says how many endpoints the model leaves out.
     pub fn prefixes(&self) -> usize {
         self.module.endpoints.iter().filter(|e| e.0.ends_with('/')).count()
     }
 
+    /// Gives the value of the product struct. Why: /value/product and the model both give it.
     pub fn product_value(&self) -> Value {
         let m = &self.module;
         json!({"struct_value": {"fields": {
@@ -153,6 +173,7 @@ impl Device {
         }}})
     }
 
+    /// Gives the descriptor of the product struct. Why: ST 2138-A requires it in each model.
     fn product(&self) -> Value {
         let sub = |en: &str| json!({"type": "STRING", "read_only": true, "name": {"display_strings": {"en": en}}});
         json!({
@@ -166,7 +187,7 @@ impl Device {
         })
     }
 
-    /// The shared constraints (device.constraints).
+    /// Gives the shared constraints (device.constraints). Why: each bool param refers to on_off.
     pub fn constraints() -> Value {
         json!({"on_off": {"type": "INT_CHOICE", "int32_choice": {"choices": [
             {"value": 0, "name": {"display_strings": {"en": "Off"}}},
@@ -174,7 +195,9 @@ impl Device {
         ]}}})
     }
 
-    /// A param's descriptor; `with_value` puts its value in (a registry parameter's, as last read).
+    /// Gives a param's descriptor. `with_value` adds its value (a registry parameter's, as last read).
+    ///
+    /// Why: /param, /param-info and the model use it.
     pub fn param(&self, oid: &str, with_value: bool) -> Option<Value> {
         if oid == "product" {
             return Some(self.product());
@@ -191,6 +214,7 @@ impl Device {
         }
     }
 
+    /// Gives a command's descriptor. Why: the model and /param of a command use it.
     pub fn command(&self, oid: &str) -> Option<Value> {
         match self.commands.get(oid)? {
             Item::Post(path) => Some(json!({
@@ -208,7 +232,9 @@ impl Device {
         }
     }
 
-    /// The device model at a detail level (FULL / MINIMAL / SUBSCRIPTIONS / COMMANDS / NONE).
+    /// Gives the device model at a detail level (FULL / MINIMAL / SUBSCRIPTIONS / COMMANDS / NONE).
+    ///
+    /// Why: GET /{slot} answers with it, by the Detail-Level header.
     pub fn json(&self, detail: &str) -> Value {
         let mut d = Map::new();
         d.insert("slot".into(), json!(self.slot));
@@ -237,12 +263,13 @@ impl Device {
         Value::Object(d)
     }
 
-    /// Every top-level param oid, product first.
+    /// Gives each top-level param oid, product first. Why: the tester and /param-info walk the params in order.
     pub fn param_oids(&self) -> Vec<String> {
         std::iter::once("product".to_string()).chain(self.params.keys().cloned()).collect()
     }
 }
 
+/// Gives the client_hints of a parameter: wbs_path, unit, on_air. Why: a client can show the Tap's own path and unit.
 fn hints(e: &Entry) -> Value {
     let mut h = Map::new();
     h.insert("wbs_path".into(), json!(e.param.path));
@@ -257,7 +284,7 @@ fn hints(e: &Entry) -> Value {
     Value::Object(h)
 }
 
-/// A number held as INT32: whole steps and whole bounds that fit.
+/// Tells if a number fits an INT32: whole steps and whole bounds in range. Why: an INT32 is better than a FLOAT32 there.
 fn whole(kind: &Kind) -> bool {
     match kind {
         Kind::Number { min, max, step, .. } => *step >= 1.0 && min.fract() == 0.0 && max.fract() == 0.0 && *min >= i32::MIN as f64 && *max <= i32::MAX as f64,
@@ -265,6 +292,7 @@ fn whole(kind: &Kind) -> bool {
     }
 }
 
+/// Gives the Catena type of a parameter kind. Why: the descriptor and the value checks use it.
 pub fn type_of(kind: &Kind) -> &'static str {
     match kind {
         Kind::Bool => "INT32",
@@ -275,10 +303,14 @@ pub fn type_of(kind: &Kind) -> &'static str {
     }
 }
 
+/// Gives the number as an f32 would hold it. Why: a FLOAT32 range must not change when a client reads it.
 fn f32ok(n: f64) -> f64 {
     n.clamp(-3.4028234663852886e38, 3.4028234663852886e38)
 }
 
+/// Gives the descriptor of a registry parameter: type, access, constraint, hints and, if asked, its value.
+///
+/// Why: Device::param builds the params from it.
 fn param_descriptor(e: &Entry, with_value: bool) -> Value {
     let p = &e.param;
     let mut d = Map::new();
@@ -322,7 +354,9 @@ fn param_descriptor(e: &Entry, with_value: bool) -> Value {
     Value::Object(d)
 }
 
-/// A Tap value as a Catena value (None: not read yet, or nothing to show).
+/// Gives a Tap value as a Catena value (None: not read yet, or nothing to show).
+///
+/// Why: /value, the model and the /connect push give Catena values.
 pub fn to_catena(kind: &Kind, v: &Value) -> Option<Value> {
     if v.is_null() {
         return None;
@@ -345,7 +379,9 @@ pub fn to_catena(kind: &Kind, v: &Value) -> Option<Value> {
     })
 }
 
-/// A Catena value for a parameter, as the Tap takes it; checked against its type and constraint.
+/// Gives a Catena value as the Tap takes it, after a check against the type and the constraint.
+///
+/// Why: a PUT must not give a parameter a value that it cannot take.
 pub fn from_catena(kind: &Kind, v: &Value) -> Result<Value, String> {
     let o = v.as_object().filter(|o| o.len() == 1).ok_or("a value is one of int32_value, float32_value, string_value …")?;
     let (k, x) = o.iter().next().unwrap();
@@ -380,7 +416,7 @@ pub fn from_catena(kind: &Kind, v: &Value) -> Result<Value, String> {
     }
 }
 
-/// What a param's value type is, from a Catena value ("int32_value" → INT32 …).
+/// Gives the type of a Catena value ("int32_value" → INT32 …). Why: the tester checks each value against its param's type.
 pub fn value_type(v: &Value) -> Option<&'static str> {
     let k = v.as_object().filter(|o| o.len() == 1)?.keys().next()?.as_str();
     Some(match k {

@@ -1,6 +1,9 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The Tap as the provider's source: every plugged-in plugin a device (its endpoint catalogue and the parameters it
-//! declares in the registry), its routes through the plugin API. A module keeps its slot (st2138.json).
+//! The Tap as the provider's source: each plugged-in plugin is a device (its endpoint catalogue and the parameters
+//! that it declares in the registry). Its routes go through the plugin API. A module keeps its slot (st2138.json).
+//!
+//! Why a separate file: the link to the Tap is one job. The server sees the Tap only through the Source trait, so
+//! that the tests can use a fixture. Used by lib.rs (start, the status).
 
 use crate::model::{Device, Module};
 use crate::server::Source;
@@ -10,8 +13,12 @@ use std::time::{Duration, Instant};
 use wbs_plugin::params::Entry;
 use wbs_plugin::Reply;
 
+/// The Tap as an ST 2138 source. Why: lib.rs start() gives it to the server.
 pub struct TapSource;
 
+/// Gives a plugin reply as JSON. A status of 400 or more is an error with its message.
+///
+/// Why: the get_ params and the post_ commands answer with the JSON of the Tap path.
 fn reply_json(r: Result<Reply, String>) -> Result<Value, String> {
     match r? {
         Reply::Json(s, b) => {
@@ -28,7 +35,9 @@ fn reply_json(r: Result<Reply, String>) -> Result<Value, String> {
     }
 }
 
-/// The modules that are devices: every plugin with a clean name (not the registry itself).
+/// Gives the modules that are devices: each plugin with a clean name (not the registry itself).
+///
+/// Why: each Tap module must be an ST 2138 device (user, 2026-12-12: "a SMPTE ST2138 transmitter of all the devices").
 fn modules() -> Vec<Module> {
     let host = wbs_sdp::host_name();
     let params = wbs_plugin::params::all();
@@ -48,7 +57,10 @@ fn modules() -> Vec<Module> {
         .collect()
 }
 
-/// Every device, in its slot; built at most every 2 s (the registry's values move, the catalogue does not).
+/// Gives each device, in its slot. It builds the list max. once each 2 s (the registry's values change, the catalogue
+/// does not).
+///
+/// Why: each request needs the list, and a build for each request costs too much.
 pub fn devices() -> Vec<Device> {
     static C: OnceLock<Mutex<Option<(Instant, Vec<Device>)>>> = OnceLock::new();
     let mut c = C.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());

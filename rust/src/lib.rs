@@ -1,100 +1,80 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! SMPTE ST 2138 (Catena), the Tap's (user, 2026-12-12: "https://github.com/SMPTE/st2138-a.git like the ember and the
-//! IS-12 I would like a SMPTE ST2138 transmitter of all the devices, and I would like a thing to do that").
+//! SMPTE ST 2138 (Catena) for the Tap: a provider of each Tap module, and a consumer and tester of any provider.
 //!
-//! Transmitter (server.rs, model.rs, tap.rs): the ST 2138-A REST API on :9015 (WBS_ST2138_PORT) at /st2138-api/v1,
-//! every Tap module a device in a slot of its own (kept in st2138.json): its product struct, a param per parameter it
-//! declares in the Tap's registry, a param per GET endpoint, a command per POST endpoint and per action; value
-//! changes pushed on /connect. Writes only while CONTROL is on (off by default). Announced as `_st2138._tcp`
-//! (Bonjour; ST 2138 names no discovery: this is how Taps find each other) while the install profile announces;
-//! else served on this machine only (127.0.0.1).
+//! Why: the user asked for it (user, 2026-12-12: "https://github.com/SMPTE/st2138-a.git like the ember and the IS-12 I
+//! would like a SMPTE ST2138 transmitter of all the devices, and I would like a thing to do that").
 //!
-//! Receiver (consumer.rs): a viewer of any ST 2138 REST provider (heard, this Tap's, added by hand as host:port or a
-//! URL): its slots, a slot's model, a value set, a command run. Tester: a provider checked against ST 2138-A.
+//! This file holds the API, the events, the devices list and the start of the provider. Other files:
+//! - server.rs: the ST 2138-A REST server (the routes, the CONTROL gate, /connect).
+//! - model.rs: the device model of each Tap module.
+//! - tap.rs: the Tap as the provider's source of modules, values and routes.
+//! - consumer.rs: the consumer and the tester.
+//! - bonjour.rs: the `_st2138._tcp` announcement and the providers heard.
+//! - store.rs: the settings and the slots in st2138.json.
+//! - plugin.rs: the plugin that connects the crate to the Tap host.
 //!
-//! GET  /api/st2138[?open=<host:port>&slot=<n>]   {transmit, receive: {providers, manual, open}, test, events}
-//! POST /api/st2138 {"control": bool} | {"advertise": bool} | {"add": "host:port"} | {"remove": "host:port"}
-//!                  | {"test": "host:port", "full"?: bool} | {"set": {addr, slot, oid, value}} | {"command": {addr, slot, oid, value?}}
-//!                  | {"get": {addr, slot, oid}}
-//! GET  /ST2138 (or /st2138; ?embed in the Tap's own page): the ST 2138 test tool, one page (web/st2138.html, built in)
-//! Saved in st2138.json beside the log.
+//! Transmitter: the ST 2138-A REST API on :9015 (WBS_ST2138_PORT) at /st2138-api/v1. Each Tap module is a device in a
+//! slot of its own (kept in st2138.json). A device has its product struct, a param for each parameter that the module
+//! declares in the Tap's registry, a param for each GET endpoint, and a command for each POST endpoint and each action.
+//! /connect pushes the value changes. Writes operate only while CONTROL is on (off by default). Bonjour announces it as
+//! `_st2138._tcp` while the install profile announces (ST 2138 names no discovery: this is how Taps find each other).
+//! Else it serves this machine only (127.0.0.1).
+//!
+//! Receiver: a viewer of any ST 2138 REST provider (heard, this Tap's, or added by hand as host:port or a URL): its
+//! slots, a slot's model, a value set, a command run. The tester checks a provider against ST 2138-A.
+//!
+//! API:
+//! - GET  /api/st2138[?open=<host:port>&slot=<n>]: {transmit, receive: {providers, manual, open}, test, events}
+//! - POST /api/st2138: {"control": bool} | {"advertise": bool} | {"add": "host:port"} | {"remove": "host:port"}
+//!   | {"test": "host:port", "full"?: bool} | {"set": {addr, slot, oid, value}} | {"command": {addr, slot, oid, value?}}
+//!   | {"get": {addr, slot, oid}}
+//! - GET  /ST2138 (or /st2138; ?embed in the Tap's own page): the ST 2138 test tool, one page (web/st2138.html, built in)
+//!
+//! The Tap keeps the settings in st2138.json beside the log.
 
+mod bonjour;
 pub mod consumer;
 pub mod model;
 pub mod plugin;
 pub mod server;
+mod store;
 pub mod tap;
+mod tester;
 pub use plugin::plug;
+pub(crate) use store::{slot_of, state};
 
+use bonjour::{announce, browse, heard, ANNOUNCED};
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeMap, VecDeque};
-use std::sync::{Mutex, MutexGuard, OnceLock};
-use std::time::Duration;
+use std::sync::OnceLock;
+use store::save;
 use wbs_common::now_f64;
 
+/// The maximum number of events in the list. Why: the face shows the last events only.
 const EVENTS: usize = 100;
-/// The test tool's page (GET /ST2138), driven only by /api/st2138.
+/// The test tool's page (GET /ST2138). Only /api/st2138 drives it.
+///
+/// Why: the tool must run from the Tap alone, as the CBC test set's /CBC does.
 pub const TOOL_HTML: &str = include_str!("../../web/st2138.html");
+/// The Bonjour service type of an ST 2138 provider. Why: the announcement and the browse use the same type.
 pub const SERVICE: &str = "_st2138._tcp.local.";
 
+/// Gives the provider's port: WBS_ST2138_PORT, else 9015. Why: the server, Bonjour and the status use it.
 pub fn port() -> u16 {
     std::env::var("WBS_ST2138_PORT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(9015)
 }
 
-/// Announce nothing, and serve this machine only: the install profile announces nothing, or a dry run
-/// (WBS_ST2138_LIVE=1 announces anyway).
+/// Tells if the provider must announce nothing and serve this machine only: the install profile announces nothing,
+/// or a dry run (WBS_ST2138_LIVE=1 announces in all cases).
+///
+/// Why: a test or a private install must not show on the network.
 pub fn quiet() -> bool {
     !wbs_common::profile::announce_with(Some("WBS_ST2138_LIVE"))
 }
 
-pub(crate) struct State {
-    pub control: bool,
-    pub advertise: bool,
-    pub manual: Vec<String>,
-    /// module → its slot, kept: a controller's slot 7 stays the same module
-    pub slots: BTreeMap<String, u16>,
-    pub events: VecDeque<(f64, String)>,
-}
 
-fn save_path() -> std::path::PathBuf {
-    std::env::var("WBS_ST2138_FILE").map(Into::into).unwrap_or_else(|_| wbs_log::log_path().with_file_name("st2138.json"))
-}
-
-pub(crate) fn state() -> MutexGuard<'static, State> {
-    static S: OnceLock<Mutex<State>> = OnceLock::new();
-    S.get_or_init(|| {
-        let v: Value = std::fs::read_to_string(save_path()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
-        Mutex::new(State {
-            control: v["control"].as_bool().unwrap_or(false),
-            advertise: v["advertise"].as_bool().unwrap_or(true),
-            manual: v["manual"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default(),
-            slots: v["slots"].as_object().map(|m| m.iter().filter_map(|(k, n)| Some((k.clone(), n.as_u64()? as u16))).collect()).unwrap_or_default(),
-            events: VecDeque::new(),
-        })
-    })
-    .lock()
-    .unwrap_or_else(|e| e.into_inner())
-}
-
-fn save(st: &State) {
-    let v = json!({"control": st.control, "advertise": st.advertise, "manual": st.manual, "slots": st.slots});
-    if let Err(e) = std::fs::write(save_path(), serde_json::to_string_pretty(&v).unwrap_or_default()) {
-        wbs_log::warn("ST 2138", &format!("save {}: {e}", save_path().display()));
-    }
-}
-
-/// A module's slot: its own, or the next free one (1 up), kept.
-pub(crate) fn slot_of(module: &str) -> u16 {
-    let mut st = state();
-    if let Some(n) = st.slots.get(module) {
-        return *n;
-    }
-    let n = (1..=u16::MAX).find(|n| !st.slots.values().any(|x| x == n)).unwrap_or(u16::MAX);
-    st.slots.insert(module.to_string(), n);
-    save(&st);
-    n
-}
-
+/// Adds an event to the list and to the log. Keeps the last EVENTS.
+///
+/// Why: the face and the test tool show what changed: CONTROL, the providers, the test results.
 pub(crate) fn event(msg: String) {
     wbs_log::info("ST 2138", &msg);
     let mut st = state();
@@ -104,77 +84,20 @@ pub(crate) fn event(msg: String) {
     }
 }
 
-// ---- serving and Bonjour ----
+// ---- Serving ----
 
+/// The provider's (port, this machine only), set once at the start; None when the port was not free.
 static SERVING: OnceLock<Option<(u16, bool)>> = OnceLock::new();
 
-/// (port, this machine only) while served.
+/// Gives (port, this machine only) while the provider serves. Why: the status, Bonjour and the devices list need it.
 pub fn serving() -> Option<(u16, bool)> {
     SERVING.get().copied().flatten()
 }
 
-fn mdns() -> Option<&'static mdns_sd::ServiceDaemon> {
-    static D: OnceLock<Option<mdns_sd::ServiceDaemon>> = OnceLock::new();
-    D.get_or_init(|| match mdns_sd::ServiceDaemon::new() {
-        Ok(d) => Some(d),
-        Err(e) => {
-            wbs_log::warn("ST 2138", &format!("Bonjour off: {e}"));
-            None
-        }
-    })
-    .as_ref()
-}
 
-static ANNOUNCED: Mutex<Option<String>> = Mutex::new(None);
-
-/// Providers heard on Bonjour: full name → (host:port, name).
-fn heard() -> MutexGuard<'static, BTreeMap<String, (String, String)>> {
-    static H: OnceLock<Mutex<BTreeMap<String, (String, String)>>> = OnceLock::new();
-    H.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner())
-}
-
-fn announce() {
-    let want = state().advertise && !quiet() && serving().is_some_and(|(_, local)| !local);
-    let mut a = ANNOUNCED.lock().unwrap_or_else(|e| e.into_inner());
-    let Some(d) = mdns() else { return };
-    if want && a.is_none() {
-        let name = format!("WBS ST 2138 {}", wbs_sdp::host_name());
-        let props = [("path", server::BASE), ("api", "st2138-a"), ("ver", model::SPEC)];
-        if let Ok(info) = mdns_sd::ServiceInfo::new(SERVICE, &name, &wbs_sdp::mdns_host(), wbs_net::host_v4().to_string(), port(), &props[..]) {
-            let full = info.get_fullname().to_string();
-            if d.register(info).is_ok() {
-                *a = Some(full);
-            }
-        }
-    } else if !want {
-        if let Some(full) = a.take() {
-            if let Ok(rx) = d.unregister(&full) {
-                let _ = rx.recv_timeout(Duration::from_millis(500));
-            }
-        }
-    }
-}
-
-fn browse() {
-    let Some(d) = mdns() else { return };
-    let Ok(rx) = d.browse(SERVICE) else { return };
-    while let Ok(ev) = rx.recv() {
-        match ev {
-            mdns_sd::ServiceEvent::ServiceResolved(info) => {
-                let addrs = info.get_addresses_v4();
-                let Some(ip) = addrs.iter().find(|a| !a.is_loopback()).or(addrs.iter().next()) else { continue };
-                let full = info.get_fullname().to_string();
-                let name = full.split("._").next().unwrap_or(&full).replace("\\032", " ");
-                heard().insert(full, (format!("{ip}:{}", info.get_port()), name));
-            }
-            mdns_sd::ServiceEvent::ServiceRemoved(_, full) => {
-                heard().remove(&full);
-            }
-            _ => {}
-        }
-    }
-}
-
+/// Starts the provider on its port (127.0.0.1 only when quiet), announces it and starts the Bonjour browse.
+///
+/// Why: the plugin calls it once when the Tap starts.
 pub fn start() {
     let p = port();
     let local = quiet();
@@ -195,9 +118,11 @@ pub fn start() {
     std::thread::Builder::new().name("st2138-find".into()).spawn(browse).ok();
 }
 
-// ---- the API ----
+// ---- The API ----
 
-/// Its devices for GET /api/plugins: the provider and the consumer. Counters only.
+/// Gives the plugin's devices for GET /api/plugins: the provider and the consumer. It reads only counts.
+///
+/// Why: the Tap's plugin list and the NMOS modules show each device of each plugin.
 pub fn devices() -> Vec<wbs_plugin::Device> {
     let (control, advertise, slots) = {
         let st = state();
@@ -228,7 +153,9 @@ pub fn devices() -> Vec<wbs_plugin::Device> {
     ]
 }
 
-/// The providers to pick from: this Tap's, those heard, those added by hand.
+/// Gives the providers to pick from: this Tap's, the ones heard and the ones added by hand.
+///
+/// Why: the TARGET list of the test tool and the face.
 fn providers() -> Vec<Value> {
     let mut v = Vec::new();
     if let Some((p, _)) = serving() {
@@ -246,7 +173,7 @@ fn providers() -> Vec<Value> {
     v
 }
 
-/// The devices this Tap serves, short: slot, module, counts.
+/// Gives the devices that this Tap serves, in short: slot, module, counts. Why: the PROVIDER shows its slots.
 fn mine() -> Vec<Value> {
     tap::devices()
         .iter()
@@ -254,7 +181,9 @@ fn mine() -> Vec<Value> {
         .collect()
 }
 
-/// GET /api/st2138
+/// Gives the reply of GET /api/st2138. With `open`, it also opens that provider (and slot) in the consumer.
+///
+/// Why: the face and the test tool poll it.
 pub fn status(query: &str) -> Value {
     let q = |k: &str| wbs_plugin::reply::qs_first(query, k).filter(|a| !a.trim().is_empty());
     let open = q("open");
@@ -280,6 +209,7 @@ pub fn status(query: &str) -> Value {
     })
 }
 
+/// Gives (addr, slot, oid) of a set, command or get body. Why: the three requests name their target the same way.
 fn target(o: &Map<String, Value>) -> Result<(String, u16, String), String> {
     let addr = o.get("addr").and_then(|v| v.as_str()).ok_or("needs addr")?;
     let slot = o.get("slot").and_then(|v| v.as_u64()).ok_or("needs slot")? as u16;
@@ -287,7 +217,9 @@ fn target(o: &Map<String, Value>) -> Result<(String, u16, String), String> {
     Ok((addr.to_string(), slot, oid.to_string()))
 }
 
-/// POST /api/st2138
+/// Applies POST /api/st2138: CONTROL, advertise, a manual provider, a test, or a set, command or get on a provider.
+///
+/// Why: the face and the test tool change the plugin and drive the consumer through it.
 pub fn control(body: &Map<String, Value>) -> Result<Value, String> {
     let b = |k: &str| body.get(k).and_then(|v| v.as_bool());
     let obj = |k: &str| body.get(k).and_then(|v| v.as_object());

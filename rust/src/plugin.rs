@@ -1,9 +1,14 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! ST 2138 plugs in /api/st2138 and its test tool's page (/ST2138), and starts the provider (:9015) and its Bonjour finder.
+//! The plugin that connects ST 2138 to the Tap host: /api/st2138, the test tool's page (/ST2138), the devices, and
+//! the start of the provider (:9015) and its Bonjour browse.
+//!
+//! Why a separate file: the host contract (wbs_plugin::Plugin) is one job. Used by lib.rs (plug() is re-exported) and
+//! by the Tap host, which calls plug().
 
 use wbs_plugin::reply::loads_obj;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
+/// The ST 2138 plugin. Why: the host calls its methods for each request and at the start.
 struct St2138;
 
 impl Plugin for St2138 {
@@ -18,7 +23,7 @@ impl Plugin for St2138 {
         crate::start();
     }
     fn get(&self, path: &str, query: &str) -> Option<RouteResult> {
-        // the test tool's page, as the CBC test set's (/CBC)
+        // The test tool's page, the same as the CBC test set's page (/CBC).
         if matches!(path.trim_end_matches('/'), "/ST2138" | "/st2138") {
             return Some(Ok(wbs_plugin::Reply::Html(crate::TOOL_HTML)));
         }
@@ -29,7 +34,7 @@ impl Plugin for St2138 {
     }
 }
 
-/// Plug ST 2138 into the host.
+/// Registers the ST 2138 plugin. Why: the Tap host calls it once at the start.
 pub fn plug() {
     wbs_plugin::register(&St2138);
 }

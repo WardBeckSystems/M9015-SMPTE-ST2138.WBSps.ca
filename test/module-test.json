@@ -1,0 +1,6 @@
+{
+  "rust": {"crates": ["wbs-st2138"]},
+  "api": [
+    {"path": "/api/st2138", "keys": ["transmit", "receive", "test", "events"]}
+  ]
+}

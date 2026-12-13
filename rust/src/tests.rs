@@ -1,6 +1,9 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
-//! The provider served on a port of its own, over a fixture source, and checked by the consumer's tester; writes,
-//! the CONTROL gate, multi-set, commands and the /connect push stream.
+//! The tests of the crate: the provider on a port of its own, over a fixture source, checked by the tester. They also
+//! check the writes, the CONTROL gate, multi-set, the commands and the /connect push stream.
+//!
+//! Why a separate file: the tests need a fixture source and a real socket, apart from each file's unit tests. Used by
+//! lib.rs (`#[cfg(test)] mod tests`).
 
 use crate::consumer::{self, Report};
 use crate::model::{Device, Module};
@@ -14,6 +17,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 use wbs_plugin::params::{Entry, Param};
 
+/// A source with two modules (faders, timer) and fixed values. Why: the server runs with no Tap.
 struct Fixture {
     values: Mutex<BTreeMap<String, (Value, u64)>>,
     rev: Mutex<u64>,
@@ -21,6 +25,7 @@ struct Fixture {
     posts: Mutex<Vec<(String, String)>>,
 }
 
+/// Gives the fixture's parameters: one of each kind. Why: each Catena type and constraint gets a test.
 fn params() -> Vec<Param> {
     vec![
         Param::number("faders", "faders/3/level", "FADERS 3 · LEVEL", -90.0, 10.0, "dB", 0.5).write("/api/faders", "{\"level\": $v}"),
@@ -34,6 +39,7 @@ fn params() -> Vec<Param> {
 }
 
 impl Fixture {
+    /// Gives the fixture with its first values. CONTROL is off.
     fn new() -> Fixture {
         let v = [("faders/3/level", json!(-6.5)), ("faders/3/on", json!(true)), ("faders/bank", json!(2)), ("faders/mode", json!("VCA")), ("faders/name", json!("HOST")), ("timer/a/run", json!(false))];
         Fixture {
@@ -43,6 +49,7 @@ impl Fixture {
             posts: Mutex::new(Vec::new()),
         }
     }
+    /// Gives the registry entries of a module, with their values now.
     fn entries(&self, module: &str) -> Vec<Entry> {
         let v = self.values.lock().unwrap();
         params().into_iter().filter(|p| p.module == module).map(|p| {
@@ -89,6 +96,7 @@ impl Source for Fixture {
     }
 }
 
+/// Serves a fixture on a free port of 127.0.0.1. Gives the fixture and its address. Why: each test has its own server.
 fn serve() -> (&'static Fixture, String) {
     let f: &'static Fixture = Box::leak(Box::new(Fixture::new()));
     let l = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -117,7 +125,7 @@ fn reads_and_writes() {
     assert_eq!(c("GET", "/1/value/product/vendor", None), (200, json!({"string_value": "Ward-Beck Systems"})));
     let got = c("GET", "/1/value/get_faders", None).1;
     assert_eq!(serde_json::from_str::<Value>(got["string_value"].as_str().unwrap()).unwrap(), json!({"ok": true, "path": "/api/faders"}));
-    // CONTROL off: read only
+    // CONTROL off: read only.
     assert_eq!(c("PUT", "/1/value/faders_3_level", Some(json!({"float32_value": -3.0}))).0, 403);
     f.control.store(true, Ordering::Relaxed);
     assert_eq!(c("PUT", "/1/value/faders_3_level", Some(json!({"float32_value": -3.0}))).0, 204);
@@ -125,14 +133,14 @@ fn reads_and_writes() {
     assert_eq!(c("PUT", "/1/value/faders_3_level", Some(json!({"float32_value": 30.0}))).0, 400, "outside its range");
     assert_eq!(c("PUT", "/1/value/faders_bank", Some(json!({"int32_value": 3}))).0, 403, "read only");
     assert_eq!(c("PUT", "/1/value/faders_mode", Some(json!({"string_value": "XYZ"}))).0, 400);
-    // multi-set: all or none
+    // Multi-set: all or none.
     let bad = json!({"values": [{"fqoid": "faders_3_on", "value": {"int32_value": 0}}, {"fqoid": "faders_mode", "value": {"string_value": "XYZ"}}]});
     assert_eq!(c("PUT", "/1/values", Some(bad)).0, 400);
     assert_eq!(f.value("faders/3/on"), json!(true), "nothing set when one is wrong");
     let good = json!({"values": [{"fqoid": "faders_3_on", "value": {"int32_value": 0}}, {"fqoid": "faders_mode", "value": {"string_value": "DCA"}}]});
     assert_eq!(c("PUT", "/1/values", Some(good)).0, 204);
     assert_eq!((f.value("faders/3/on"), f.value("faders/mode")), (json!(false), json!("DCA")));
-    // commands
+    // Commands.
     let (s, r) = c("POST", "/1/command/post_faders?respond=true", Some(json!({"string_value": "{\"bank\": 2}"})));
     assert_eq!((s, &r["response"]["string_value"]), (200, &json!("{\"posted\":\"/api/faders\"}")));
     assert_eq!(f.posts.lock().unwrap().last().unwrap(), &("/api/faders".to_string(), "{\"bank\": 2}".to_string()));
@@ -179,7 +187,7 @@ fn device_stream_is_components() {
     assert!(events.iter().any(|e| e["command"]["oid"] == "post_faders"));
 }
 
-/// WBS_ST2138_DUMP=<dir>: every fixture model written there, for SMPTE's own validator (st2138 validate <file>).
+/// WBS_ST2138_DUMP=<dir>: writes each fixture model there, for SMPTE's own validator (st2138 validate <file>).
 #[test]
 fn dump_models() {
     let Ok(dir) = std::env::var("WBS_ST2138_DUMP") else { return };

@@ -1,6 +1,10 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
 //! The ST 2138 REST provider: SMPTE ST 2138-A's OpenAPI (interface/openapi/openapi.yaml), served at
-//! http://<host>:9015/st2138-api/v1. One device per Tap module, each in its own slot.
+//! http://<host>:9015/st2138-api/v1. There is one device for each Tap module, each in its own slot.
+//!
+//! Why a separate file: the HTTP server and its routes are one job. It reads the Tap only through the Source trait,
+//! so that the tests can serve a fixture. Used by lib.rs (start, the counts), tap.rs (Source), consumer.rs (BASE)
+//! and tests.rs.
 //!
 //!   GET  /health                           200
 //!   GET  /devices                          {"slots": [..]}
@@ -16,8 +20,9 @@
 //!   GET  /{slot}/languages                 ["en"]
 //!   GET  /connect                          SSE: push updates (a parameter's value changed: {"slot", "value": {oid, value}})
 //!
-//! Writes (PUT, POST) only while CONTROL is on (off by default): 403 until then, as a client without a write scope.
-//! No OAuth: every read is open (the access scopes are declared, for a client to show).
+//! Writes (PUT, POST) operate only while CONTROL is on (off by default). Until then they answer 403, as for a client
+//! without a write scope. There is no OAuth: each read is open. The access scopes are declared, so that a client can
+//! show them.
 
 use crate::model::{self, Device, Item};
 use serde_json::{json, Value};
@@ -28,38 +33,44 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use wbs_plugin::params::Entry;
 
+/// The base path of the API. Why: the server, Bonjour (TXT path) and the consumer use it.
 pub const BASE: &str = "/st2138-api/v1";
 
 /// What the provider serves: the Tap (tap.rs), or a fixture in the tests.
+///
+/// Why: the server must run in the tests without a Tap.
 pub trait Source: Send + Sync {
-    /// every device, by slot
+    /// Gives each device, by slot.
     fn devices(&self) -> Vec<Device>;
-    /// GET a Tap path: its JSON
+    /// Sends GET to a Tap path, and gives its JSON.
     fn get(&self, path: &str) -> Result<Value, String>;
-    /// POST a Tap path
+    /// Sends POST to a Tap path.
     fn post(&self, path: &str, body: &str) -> Result<Value, String>;
-    /// set a registry parameter
+    /// Sets a registry parameter.
     fn set(&self, path: &str, value: &Value) -> Result<Value, String>;
-    /// a registry parameter's value now (Null: not read yet)
+    /// Gives a registry parameter's value now (Null: not read yet).
     fn value(&self, path: &str) -> Value;
-    /// the registry's revision and what changed after `rev`
+    /// Gives the registry's revision and what changed after `rev`.
     fn since(&self, rev: u64) -> (u64, Vec<Entry>);
-    /// writes allowed
+    /// Tells if writes are allowed (CONTROL).
     fn control(&self) -> bool;
-    /// someone listens: read the values at the quick rate
+    /// Tells the source that a client listens, so that it reads the values at the quick rate.
     fn want(&self) {}
-    /// a client did something (for the log and the face)
+    /// Records what a client did (for the log and the face).
     fn event(&self, _msg: String) {}
 }
 
+/// The number of requests answered. Why: the PROVIDER shows it.
 static CLIENTS: AtomicUsize = AtomicUsize::new(0);
+/// The number of push streams open. Why: the PROVIDER shows it.
 static STREAMS: AtomicUsize = AtomicUsize::new(0);
 
-/// (requests answered, push streams open)
+/// Gives (requests answered, push streams open). Why: the status and the devices list show them.
 pub fn counts() -> (usize, usize) {
     (CLIENTS.load(Ordering::Relaxed), STREAMS.load(Ordering::Relaxed))
 }
 
+/// One HTTP request, read. Why: answer() takes it, so that the tests can call answer() without a socket.
 pub struct Request {
     pub method: String,
     pub path: String,
@@ -68,6 +79,9 @@ pub struct Request {
     pub body: Vec<u8>,
 }
 
+/// Reads one HTTP/1.1 request (the request line, the headers, the body by Content-Length). None on a bad request.
+///
+/// Why: the server has no HTTP library. It needs only this much of HTTP.
 fn read_request(s: &TcpStream) -> Option<Request> {
     let mut r = BufReader::new(s.try_clone().ok()?);
     let mut first = String::new();
@@ -98,6 +112,7 @@ fn read_request(s: &TcpStream) -> Option<Request> {
     Some(Request { method, path: pct_decode(&path), query, headers, body })
 }
 
+/// Decodes %XX in a path or query. Why: a fqoid or an address can come encoded.
 fn pct_decode(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = Vec::with_capacity(b.len());
@@ -116,21 +131,26 @@ fn pct_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// The answer to one request: a status and an optional JSON body. Why: answer() gives it, and the tests check it.
 pub struct Answer {
     pub status: u16,
     pub body: Option<Value>,
 }
 
+/// Gives 200 with a body. Why: a short form for answer().
 fn ok(v: Value) -> Answer {
     Answer { status: 200, body: Some(v) }
 }
+/// Gives a status with no body. Why: a short form for answer().
 fn status(s: u16) -> Answer {
     Answer { status: s, body: None }
 }
+/// Gives an error status with {"error": msg}. Why: a short form for answer().
 fn err(s: u16, msg: impl Into<String>) -> Answer {
     Answer { status: s, body: Some(json!({"code": s, "message": msg.into()})) }
 }
 
+/// Gives the HTTP reason phrase of a status. Why: the status line needs it.
 fn reason(code: u16) -> &'static str {
     match code {
         200 => "OK",
@@ -145,15 +165,19 @@ fn reason(code: u16) -> &'static str {
     }
 }
 
+/// The CORS headers on each answer. Why: a browser page on another origin (the test tool, the XTM) must read the API.
 const CORS: &str = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, PUT, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization, Detail-Level, Language-Code, Request-Start\r\n";
 
+/// Writes an answer as HTTP/1.1 and closes the connection. Why: each request has one answer.
 fn write_answer(s: &mut TcpStream, a: &Answer) {
     let body = a.body.as_ref().map(|v| v.to_string()).unwrap_or_default();
     let ctype = if a.body.is_some() { "Content-Type: application/json\r\n" } else { "" };
     let _ = write!(s, "HTTP/1.1 {} {}\r\n{ctype}Content-Length: {}\r\n{CORS}Connection: close\r\n\r\n{body}", a.status, reason(a.status), body.len());
 }
 
-/// "FULL" … from a Detail-Level header (a name or its number).
+/// Gives the detail level ("FULL" …) from a Detail-Level header (a name or its number). FULL when there is none.
+///
+/// Why: GET /{slot} and /connect answer by the detail level.
 pub fn detail(h: Option<&String>) -> &'static str {
     const L: [&str; 6] = ["FULL", "MINIMAL", "SUBSCRIPTIONS", "COMMANDS", "NONE", "UNSET"];
     let Some(h) = h else { return "FULL" };
@@ -166,12 +190,15 @@ pub fn detail(h: Option<&String>) -> &'static str {
     }
 }
 
+/// Gives the index of the device in a slot. Why: each slot route finds its device.
 fn find(devs: &[Device], slot: &str) -> Option<usize> {
     let n: u16 = slot.parse().ok()?;
     devs.iter().position(|d| d.slot == n)
 }
 
-/// A param's value now: a registry parameter as last read, a GET endpoint read now, product's fields.
+/// Gives a param's value now: a registry parameter as last read, a GET endpoint read now, or the product's fields.
+///
+/// Why: GET /value and the tester read values through it.
 pub fn value_of(src: &dyn Source, d: &Device, fqoid: &str) -> Result<Value, Answer> {
     let mut parts = fqoid.split('/');
     let top = parts.next().unwrap_or("");
@@ -189,7 +216,7 @@ pub fn value_of(src: &dyn Source, d: &Device, fqoid: &str) -> Result<Value, Answ
     }
     match d.params.get(top) {
         Some(Item::Param(e)) => {
-            // the registry's value, at the quick rate while asked
+            // The registry's value, at the quick rate while asked.
             src.want();
             let v = src.value(&e.param.path);
             model::to_catena(&e.param.kind, &v).ok_or_else(|| err(503, "not read yet"))
@@ -202,6 +229,7 @@ pub fn value_of(src: &dyn Source, d: &Device, fqoid: &str) -> Result<Value, Answ
     }
 }
 
+/// Gives (oid, descriptor) of a param or a command, or a field of the product struct. Why: /param and /param-info use it.
 fn param_of(d: &Device, fqoid: &str) -> Option<(String, Value)> {
     let mut parts = fqoid.split('/');
     let top = parts.next()?;
@@ -214,11 +242,14 @@ fn param_of(d: &Device, fqoid: &str) -> Option<(String, Value)> {
     }
 }
 
+/// Gives the short info of a param: oid, type, name. Why: /param-info answers with it.
 fn info(oid: &str, p: &Value) -> Value {
     json!({"info": {"oid": oid, "type": p["type"], "name": p["name"]}})
 }
 
-/// Check a value for a param, as the Tap takes it: (registry path, Tap value).
+/// Checks a value for a param, and gives it as the Tap takes it: (registry path, Tap value).
+///
+/// Why: PUT /value and PUT /values check each value before any write.
 fn check_set(d: &Device, fqoid: &str, v: &Value) -> Result<(String, Value), Answer> {
     match d.params.get(fqoid) {
         Some(Item::Param(e)) => {
@@ -233,7 +264,9 @@ fn check_set(d: &Device, fqoid: &str, v: &Value) -> Result<(String, Value), Answ
     }
 }
 
-/// Answer one request (everything but the streams).
+/// Answers one request (all routes but the streams).
+///
+/// Why: conn() calls it, and the tests call it with no socket.
 pub fn answer(src: &dyn Source, devs: &[Device], r: &Request) -> Answer {
     let Some(rest) = r.path.strip_prefix(BASE) else { return err(404, format!("the API is at {BASE}")) };
     let segs: Vec<&str> = rest.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();
@@ -290,7 +323,7 @@ pub fn answer(src: &dyn Source, devs: &[Device], r: &Request) -> Answer {
                 write()?;
                 let b = json_body()?;
                 let list = b["values"].as_array().ok_or_else(|| err(400, "{\"values\": [{fqoid, value}]}"))?;
-                // every one checked before any is set
+                // Check each value before any is set.
                 let sets = list
                     .iter()
                     .map(|x| check_set(d, x["fqoid"].as_str().unwrap_or(""), &x["value"]))
@@ -338,17 +371,19 @@ pub fn answer(src: &dyn Source, devs: &[Device], r: &Request) -> Answer {
     }
 }
 
-// ---- the streams (server-sent events) ----
+// ---- The streams (server-sent events) ----
 
+/// Writes the head of a server-sent event stream. False when the client is gone. Why: each stream starts with it.
 fn sse_head(s: &mut TcpStream) -> bool {
     write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n{CORS}Connection: close\r\n\r\n").is_ok()
 }
 
+/// Writes one event. False when the client is gone. Why: each stream sends its events with it.
 fn sse(s: &mut TcpStream, v: &Value) -> bool {
     write!(s, "data: {v}\n\n").and_then(|_| s.flush()).is_ok()
 }
 
-/// A finite stream: its events, then the end.
+/// Sends a finite stream: its events, then the end. Why: the /stream routes of ST 2138-A.
 fn stream_list(s: &mut TcpStream, list: Vec<Value>) {
     if sse_head(s) {
         for v in list {
@@ -359,7 +394,9 @@ fn stream_list(s: &mut TcpStream, list: Vec<Value>) {
     }
 }
 
-/// /connect: every value change while it is open, as push updates.
+/// Sends /connect: each value change while it is open, as push updates.
+///
+/// Why: ST 2138 clients subscribe to the changes and do not poll.
 fn connect(src: &dyn Source, s: &mut TcpStream, detail: &str) {
     if !sse_head(s) {
         return;
@@ -393,7 +430,8 @@ fn connect(src: &dyn Source, s: &mut TcpStream, detail: &str) {
                 beat = Instant::now();
             }
         }
-        // a comment line now and then: the client knows the stream lives, a gone client is found
+        // Send a comment line at intervals. The client then knows that the stream lives, and the server finds a client
+        // that has gone.
         if beat.elapsed() > Duration::from_secs(10) {
             if write!(s, ": keep-alive\n\n").and_then(|_| s.flush()).is_err() {
                 STREAMS.fetch_sub(1, Ordering::Relaxed);
@@ -404,7 +442,7 @@ fn connect(src: &dyn Source, s: &mut TcpStream, detail: &str) {
     }
 }
 
-/// One connection: a request, its answer (or a stream).
+/// Handles one connection: a request, and its answer or its stream. Why: serve() runs it in a thread for each client.
 pub fn conn(src: &dyn Source, mut s: TcpStream) {
     let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
     let Some(r) = read_request(&s) else { return };
@@ -425,7 +463,7 @@ pub fn conn(src: &dyn Source, mut s: TcpStream) {
         let Some(i) = find(&devs, segs[0]) else { return write_answer(&mut s, &err(404, format!("no device in slot {}", segs[0]))) };
         let d = &devs[i];
         match &segs[1..] {
-            // the device model as components: the device's own fields, each param, each command
+            // The device model as components: the device's own fields, each param, each command.
             ["stream"] => {
                 let mut whole = d.json(det);
                 let params = whole.as_object_mut().unwrap().remove("params");
@@ -469,7 +507,7 @@ pub fn conn(src: &dyn Source, mut s: TcpStream) {
     write_answer(&mut s, &a);
 }
 
-/// Serve forever on `l`.
+/// Serves on `l` for the life of the Tap, one thread for each connection. Why: lib.rs start() and the tests call it.
 pub fn serve(l: TcpListener, src: &'static dyn Source) {
     for c in l.incoming().flatten() {
         std::thread::Builder::new().name("st2138-conn".into()).spawn(move || conn(src, c)).ok();
