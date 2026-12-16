@@ -42,12 +42,12 @@ Ward-Beck Audio Tap. It is built to ST 2138-A as published at [SMPTE/st2138-a](h
 
 - It finds providers on Bonjour, on this Tap, and at `host:port` addresses added by hand.
 - It opens one provider: its slots and the whole model of a slot, live. It sets a value and runs a command.
-- **The test tool** (`/ST2138` on the Tap, as the CBC test set's `/CBC`; also in the Tap's own page) is a rack with:
+- **The test tool** (`/ST2138` on the Tap, as the CBC test set's `/CBC`; also in the Tap's own page) is a bucket with:
   - the PROVIDER (this Tap: SERVE / BONJOUR / CONTROL, its slots),
   - the TARGET (the providers),
   - the TEST (RUN: each slot with the first 12 params of each; FULL: each param).
 
-  Each run gives PASS / FAIL lamps, counts and the result of each slot. Under the rack: what failed, and a device
+  Each run gives PASS / FAIL lamps, counts and the result of each slot. Under the bucket: what failed, and a device
   browser to set a value and run a command. Deep link: `/ST2138#target=host:port&slot=7`.
 - What it checks: `/health`, `/devices`, and the model of each slot. In the model: the slot, the access scopes and
   the default scope, the mandatory product struct and its scope, each oid a simple oid, each type, each value of its
@@ -70,7 +70,7 @@ Ward-Beck Audio Tap. It is built to ST 2138-A as published at [SMPTE/st2138-a](h
 
 ## API (on the Tap, `localhost:8467`)
 
-    GET  /ST2138                                   the test tool (?embed: the rack alone)
+    GET  /ST2138                                   the test tool (?embed: the bucket alone)
     GET  /api/st2138[?open=<host:port>&slot=<n>]   {transmit, receive: {providers, manual, open}, test, events}
     POST /api/st2138  {"control": bool} | {"advertise": bool} | {"add": "host:port"} | {"remove": "host:port"}
                       | {"test": "host:port", "full"?: bool}
