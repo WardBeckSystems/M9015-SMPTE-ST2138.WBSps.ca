@@ -1,5 +1,5 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
-/* SMPTE ST 2138 tab of the Discovery bay (web/index.ts): the bay's own module look (discovery.css), theme tokens only */
+/* M9015, the SMPTE ST 2138 tab of the Discovery bay (web/index.ts): the bay's own module look (discovery.css), theme tokens only */
 .st2138-bay { display: contents; }
 .st2138-rack { display: contents; }
 .st2138-keys { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }

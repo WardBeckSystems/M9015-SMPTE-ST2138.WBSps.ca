@@ -1,0 +1,75 @@
+{
+  "modules": [
+    {
+      "model": "M9015",
+      "name": "ST 2138 Provider",
+      "foot": "ST 2138 PROVIDER",
+      "does": "EACH TAP MODULE AS A DEVICE",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/SMPTE-ST2138.WBSps.ca", "path": "rust/src", "crate": "wbs-st2138" },
+      "engine": { "plugin": "st2138", "device": "provider" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PUSH ADVERTISE to announce it on the network.",
+        "PUSH CONTROL to let clients set values.",
+        "PUSH TEST TOOL to open the test page.",
+        "WATCH the screen: LOCAL, SERVED or ANNOUNCED."
+      ]
+    },
+    {
+      "model": "M9015",
+      "name": "ST 2138 Slots",
+      "foot": "ST 2138 SLOTS",
+      "does": "THE DEVICES AND THEIR SLOTS",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/SMPTE-ST2138.WBSps.ca", "path": "rust/src", "crate": "wbs-st2138" },
+      "engine": { "plugin": "st2138", "device": "provider" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "WATCH P and C: parameters and commands.",
+        "PUSH a line to open its slot.",
+        "WATCH the test page show that slot."
+      ]
+    },
+    {
+      "model": "M9015",
+      "name": "ST 2138 Heard",
+      "foot": "ST 2138 HEARD",
+      "does": "THE PROVIDERS ON THE NETWORK",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/SMPTE-ST2138.WBSps.ca", "path": "rust/src", "crate": "wbs-st2138" },
+      "engine": { "plugin": "st2138", "device": "consumer" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "WATCH the list. Each line is a provider.",
+        "PUSH a line to pick that provider.",
+        "PUSH it again to open the test page.",
+        "WATCH the test page show its slots."
+      ]
+    },
+    {
+      "model": "M9015",
+      "name": "ST 2138 Tester",
+      "foot": "ST 2138 TEST",
+      "does": "CHECKS ONE PROVIDER AGAINST THE STANDARD",
+      "view": "discovery",
+      "archive": null,
+      "from": null,
+      "core": { "repo": "WardBeckSystems/SMPTE-ST2138.WBSps.ca", "path": "rust/src", "crate": "wbs-st2138" },
+      "engine": { "plugin": "st2138", "device": "consumer" },
+      "io": { "in": "data", "out": "data" },
+      "guide": [
+        "PICK a provider in the list beside it.",
+        "PUSH RUN to start the test.",
+        "WATCH the count show TESTING.",
+        "WATCH PASS or FAIL light up."
+      ]
+    }
+  ]
+}

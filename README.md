@@ -1,11 +1,13 @@
-# SMPTE ST 2138: Catena for the Tap
+# M9015 SMPTE ST 2138: Catena for the Tap
 
 SMPTE-ST2138.WBSps.ca holds the **SMPTE ST 2138** (Catena, the control plane for media devices) module of the
 Ward-Beck Audio Tap. It is built to ST 2138-A as published at [SMPTE/st2138-a](https://github.com/SMPTE/st2138-a)
 (`v1.2.1-pre-fcd`).
 
 - The Tap runs it (`/api/st2138`, crate `wbs-st2138`, `rust/`).
-- The XTM shows it as a tab of the Discovery bay (`web/index.ts`).
+- The XTM shows it under **CONTROL → SMPTE ST 2138**, a tab of the Discovery bay (`web/index.ts`).
+- Each module shows M9015, the port of the provider. The name at its foot tells them apart: ST 2138 PROVIDER,
+  ST 2138 SLOTS, ST 2138 HEARD, ST 2138 TEST.
 - The Tap serves its test tool at `/ST2138` (`web/st2138.html`).
 - The user asked for it (user, 2026-12-12: "https://github.com/SMPTE/st2138-a.git like the ember and the IS-12 I would
   like a SMPTE ST2138 transmitter of all the devices, and I would like a thing to do that").
@@ -105,10 +107,12 @@ Testing: [TEST.md](TEST.md).
 | `rust/src/store.rs` | The settings and the slots in `st2138.json` |
 | `rust/src/plugin.rs` | The plugin for the Tap host: the routes, the test tool's page and the start |
 | `rust/src/tests.rs` | The tests against a fixture provider on a real port |
+| `rust/examples/use_it.rs` | A device model made and checked, with no Tap and no socket |
 | `rust/build.rs` | Writes the plugin's endpoint catalogue |
 | `web/index.ts` | The face: the PROVIDER, SLOTS, HEARD and TEST modules and their clicks |
 | `web/st2138.html` | The test tool page, served by the Tap at `/ST2138` |
 | `web/st2138.css` | The face's styles |
+| `module.json` | The cards of the four modules, for the board and the README |
 | `test/module-test.json` | The checks for `tools/module-test.mjs` (see [TEST.md](TEST.md)) |
 
 The face imports only the XTM shell (`src/app/api-hover`, `src/modules/visible-loop`).

@@ -90,7 +90,7 @@
 <body>
 <div class="rack">
   <section class="mod" aria-label="This TAP's ST 2138 provider">
-    <div class="mod-top"><span>WBS</span><i class="screw"></i><span id="port">:9015</span></div>
+    <div class="mod-top"><span>WBS</span><i class="screw"></i><span>M9015</span></div>
     <div class="lamps">
       <div class="lamp" id="lServe"><i></i>SERVE</div>
       <div class="lamp" id="lAnn"><i></i>BONJOUR</div>
@@ -98,7 +98,7 @@
     </div>
     <div class="screen" id="sProv">—</div>
     <div class="screen" id="sProv2">—</div>
-    <div class="legend">THIS TAP</div>
+    <div class="legend">THIS TAP <span id="port">:9015</span></div>
     <div class="keys">
       <button type="button" class="key warn" id="kControl" title="Consumers may set values and run commands (off: read only, 403)">CONTROL</button>
       <button type="button" class="key" id="kAdvertise" title="Announce this provider on Bonjour (_st2138._tcp)">ADVERT</button>
@@ -108,18 +108,18 @@
   </section>
 
   <section class="mod wide" aria-label="The provider to test">
-    <div class="mod-top"><span>WBS</span><i class="screw"></i><span>TARGET</span></div>
+    <div class="mod-top"><span>WBS</span><i class="screw"></i><span>M9015</span></div>
     <div class="screen list" id="sTargets"></div>
     <input class="addr" id="addr" placeholder="HOST:PORT" spellcheck="false" aria-label="A provider, host:port or URL">
     <div class="keys">
       <button type="button" class="key" id="kAdd">ADD</button>
       <button type="button" class="key" id="kForget" title="Forget the picked provider (added by hand)">FORGET</button>
     </div>
-    <div class="mod-foot">PROVIDERS</div>
+    <div class="mod-foot">ST 2138 TARGET</div>
   </section>
 
   <section class="mod wide" aria-label="The test">
-    <div class="mod-top"><span>WBS</span><i class="screw"></i><span>ST 2138-A</span></div>
+    <div class="mod-top"><span>WBS</span><i class="screw"></i><span>M9015</span></div>
     <div class="lamps">
       <div class="lamp" id="lRun"><i></i>RUNNING</div>
       <div class="lamp" id="lPass"><i></i>PASS</div>
@@ -132,7 +132,7 @@
       <button type="button" class="key wide" id="kFull" title="Every slot, every param">FULL</button>
     </div>
     <div class="screen list" id="sSlots" aria-label="Each slot's result"></div>
-    <div class="mod-foot">TEST</div>
+    <div class="mod-foot">ST 2138 TEST</div>
   </section>
 </div>
 

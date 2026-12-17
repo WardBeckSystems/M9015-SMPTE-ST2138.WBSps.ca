@@ -1,6 +1,6 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The face of SMPTE ST 2138 (Catena): a tab of the Discovery bay. The TAP does the work (GET / POST /api/st2138, this
+ * M9015, the face of SMPTE ST 2138 (Catena): a tab of the Discovery bay. The TAP does the work (GET / POST /api/st2138, this
  * repo's rust/). Its test tool is the TAP's own page /ST2138 (web/st2138.html).
  *
  * The user asked for it (user, 2026-12-12: "like the ember and the IS-12 I would like a SMPTE ST2138 transmitter of
@@ -20,6 +20,8 @@ import { tapBase } from '../../src/core/tap-base';
 
 /** The address of the local Tap. Why: the Tap serves /api/st2138 and /ST2138 on this port. */
 const DAEMON = tapBase();
+/** The model number on every module of this tab: the port of the provider. */
+const MODEL = 'M9015';
 /** The poll interval (ms) while the face shows. */
 const POLL_MS = 2000;
 
@@ -44,8 +46,8 @@ export class St2138View {
   /** Draws the modules and starts the poll while they show. Why: the Discovery bay calls it once. */
   build(): this {
     this.el.innerHTML = `
-      <section class="dv-m498 st2138-tools" data-rack-break="page" data-rack-group="SMPTE ST 2138" aria-label="SMPTE ST 2138">
-        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>ST 2138</span></div><div class="wbs-mod-does">PROVIDER</div>
+      <section class="dv-m498 st2138-tools" data-rack-break="page" data-rack-group="SMPTE ST 2138" aria-label="M9015 SMPTE ST 2138 provider">
+        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>${MODEL}</span></div><div class="wbs-mod-does">ST 2138 PROVIDER</div>
         <div class="st2138-keys">
           <button type="button" class="dv-key" data-st="advertise" title="This TAP's ST 2138 provider on Bonjour (_st2138._tcp)">ADVERTISE</button>
           <button type="button" class="dv-key" data-st="control" title="Consumers may set values and run commands (off: read only)">CONTROL</button>
@@ -56,8 +58,8 @@ export class St2138View {
       </section>
       <div class="dv-rack st2138-rack" data-st-list="mine"></div>
       <div class="dv-rack st2138-rack" data-st-list="heard"></div>
-      <section class="dv-m498 st2138-test" aria-label="ST 2138 test">
-        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>ST 2138-A</span></div><div class="wbs-mod-does">TEST</div>
+      <section class="dv-m498 st2138-test" aria-label="M9015 SMPTE ST 2138 test">
+        <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>${MODEL}</span></div><div class="wbs-mod-does">ST 2138 TEST</div>
         <div class="st2138-lamps"><span data-st-lamp="pass">PASS</span><span data-st-lamp="fail">FAIL</span></div>
         <div class="st2138-count" data-st-count>—</div>
         <div class="st2138-sub" data-st-target></div>
@@ -126,7 +128,7 @@ export class St2138View {
     const chunks: string[][] = [];
     for (let i = 0; i < Math.max(1, rows.length); i += 8) chunks.push(rows.slice(i, i + 8));
     return chunks.map((c, i) => `<div class="dv-m498">
-      <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>ST 2138</span></div><div class="wbs-mod-does">${label}${chunks.length > 1 ? ` ${i + 1}` : ''}</div>
+      <div class="dv-m498-top"><span>WBS</span><i class="dv-screw"></i><span>${MODEL}</span></div><div class="wbs-mod-does">ST 2138 ${label}${chunks.length > 1 ? ` ${i + 1}` : ''}</div>
       <div class="dv-m498-body">${c.length ? c.join('') : `<div class="dv-empty">${empty}</div>`}</div>
       <i class="dv-screw dv-screw-bottom"></i>
     </div>`).join('');
