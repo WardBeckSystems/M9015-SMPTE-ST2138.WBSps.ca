@@ -12,7 +12,7 @@
       "engine": { "plugin": "st2138", "device": "provider" },
       "io": { "in": "data", "out": "data" },
       "guide": [
-        "PUSH ADVERTISE to announce it on the network.",
+        "PUSH ADVERTISE until it lights: controllers see it.",
         "PUSH CONTROL to let clients set values.",
         "PUSH TEST TOOL to open the test page.",
         "WATCH the screen: LOCAL, SERVED or ANNOUNCED."

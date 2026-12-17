@@ -49,7 +49,7 @@ Open the XTM at [#discovery-9](https://xtm.wbsps.ca/#discovery-9) and [#discover
 
 **M9015 ST 2138 Provider**
 
-1. PUSH ADVERTISE to announce it on the network.
+1. PUSH ADVERTISE until it lights: controllers see it.
 2. PUSH CONTROL to let clients set values.
 3. PUSH TEST TOOL to open the test page.
 4. WATCH the screen: LOCAL, SERVED or ANNOUNCED.
