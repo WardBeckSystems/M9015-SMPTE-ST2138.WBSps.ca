@@ -1,5 +1,14 @@
 # M9015 SMPTE ST 2138: Catena for the Tap
 
+<!-- made:top -->
+| Module | What it does | Live module | Archive document | Core code |
+|---|---|---|---|---|
+| **M9015 ST 2138 Provider** | EACH TAP MODULE AS A DEVICE | [#discovery-9](https://xtm.wbsps.ca/#discovery-9) | new module | [wbs-st2138](https://github.com/WardBeckSystems/SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
+| **M9015 ST 2138 Slots** | THE DEVICES AND THEIR SLOTS | [#discovery-9](https://xtm.wbsps.ca/#discovery-9) | new module | [wbs-st2138](https://github.com/WardBeckSystems/SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
+| **M9015 ST 2138 Heard** | THE PROVIDERS ON THE NETWORK | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-st2138](https://github.com/WardBeckSystems/SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
+| **M9015 ST 2138 Tester** | CHECKS ONE PROVIDER AGAINST THE STANDARD | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-st2138](https://github.com/WardBeckSystems/SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
+<!-- /made:top -->
+
 SMPTE-ST2138.WBSps.ca holds the **SMPTE ST 2138** (Catena, the control plane for media devices) module of the
 Ward-Beck Audio Tap. It is built to ST 2138-A as published at [SMPTE/st2138-a](https://github.com/SMPTE/st2138-a)
 (`v1.2.1-pre-fcd`).
@@ -11,6 +20,252 @@ Ward-Beck Audio Tap. It is built to ST 2138-A as published at [SMPTE/st2138-a](h
 - The Tap serves its test tool at `/ST2138` (`web/st2138.html`).
 - The user asked for it (user, 2026-12-12: "https://github.com/SMPTE/st2138-a.git like the ember and the IS-12 I would
   like a SMPTE ST2138 transmitter of all the devices, and I would like a thing to do that").
+
+## Front
+
+<!-- made:front -->
+<img src="docs/front.png" alt="The front of the M9015 ST 2138 Provider" height="420">
+<img src="docs/front-m9015-st-2138-slots.png" alt="The front of the M9015 ST 2138 Slots" height="420">
+<!-- /made:front -->
+
+## In its bucket
+
+<!-- made:bucket -->
+<img src="docs/bucket.png" alt="The whole bucket: DISCOVERY in the XTM" width="100%">
+<!-- /made:bucket -->
+
+## Its board
+
+<!-- made:board -->
+Hold the model number M9015 for 0.6 s: the board opens.
+
+<img src="docs/pcb.png" alt="The board: IN, GUIDE, CIRCUIT, SETTINGS, OUT" width="100%">
+<!-- /made:board -->
+
+## How to use
+
+<!-- made:use -->
+Open the XTM at [#discovery-9](https://xtm.wbsps.ca/#discovery-9) and [#discovery](https://xtm.wbsps.ca/#discovery). The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) must run on the same computer.
+
+**M9015 ST 2138 Provider**
+
+1. PUSH ADVERTISE to announce it on the network.
+2. PUSH CONTROL to let clients set values.
+3. PUSH TEST TOOL to open the test page.
+4. WATCH the screen: LOCAL, SERVED or ANNOUNCED.
+
+**M9015 ST 2138 Slots**
+
+1. WATCH P and C: parameters and commands.
+2. PUSH a line to open its slot.
+3. WATCH the test page show that slot.
+
+**M9015 ST 2138 Heard**
+
+1. WATCH the list. Each line is a provider.
+2. PUSH a line to pick that provider.
+3. PUSH it again to open the test page.
+4. WATCH the test page show its slots.
+
+**M9015 ST 2138 Tester**
+
+1. PICK a provider in the list beside it.
+2. PUSH RUN to start the test.
+3. WATCH the count show TESTING.
+4. WATCH PASS or FAIL light up.
+<!-- /made:use -->
+
+## Controls
+
+<!-- made:controls -->
+**M9015 ST 2138 Provider**
+
+| Control | Kind |
+|---|---|
+| This TAP's ST 2138 provider on Bonjour (_st2138._tcp) | key |
+| Consumers may set values and run commands (off: read only) | key |
+| The TAP's ST 2138 test tool (/ST2138) | key |
+<!-- /made:controls -->
+
+## Ins and outs
+
+<!-- made:io -->
+In: data only, no audio; out: data only, no audio.
+<!-- /made:io -->
+
+## API
+
+<!-- made:api -->
+The Tap answers on `http://localhost:8467`. The answers below are from a Tap with no settings, cut where "…" stands. Send a body with `curl -s localhost:8467/<route> -d '<body>'`.
+
+**`GET /api/st2138`**
+
+```json
+{
+  "transmit": {
+    "port": 9015,
+    "local_only": true,
+    "base": "/st2138-api/v1",
+    "spec": "v1.2.1-pre-fcd",
+    "control": false,
+    "advertise": true,
+    "announced": false,
+    "requests": 0,
+    "…": "2 more keys"
+  },
+  "receive": { "providers": [{ "…": "3 keys" }], "manual": [], "open": null },
+  "test": null,
+  "events": [],
+  "announce": false
+}
+```
+
+**`POST /api/st2138`**. The answer is the new state, as `GET` gives it.
+
+```jsonc
+{"control":true}
+```
+<!-- /made:api -->
+
+## Hooks and handles
+
+<!-- made:hooks -->
+### DSP and engine
+
+Crate [`wbs-st2138`](https://github.com/WardBeckSystems/SMPTE-ST2138.WBSps.ca/tree/main/rust/src)
+
+<details>
+<summary>51 public items</summary>
+
+| Public item | What it does |
+|---|---|
+| `fn base_of(addr: &str) -> String` (`consumer`) | Gives the API's base URL (http://host:port/st2138-api/v1) of "host:port" or a URL. |
+| `fn call(method: &str, url: &str, body: Option<&Value>) -> Result<(u16, Value), String>` (`consumer`) | Sends a request and gives (status, JSON or null). |
+| `fn want(addr: &str, slot: Option<u16>)` (`consumer`) | Opens this provider (and slot) for the face, and starts the reader thread on the first call. |
+| `fn status(open: Option<&str>) -> Value` (`consumer`) | Gives the open provider, as the face shows it. |
+| `fn facts() -> (bool, usize)` (`consumer`) | Gives (open now, params known). |
+| `fn set(addr: &str, slot: u16, oid: &str, value: &Value) -> Result<Value, String>` (`consumer`) | Sets a value on a provider (PUT …/value/{oid}). |
+| `fn command(addr: &str, slot: u16, oid: &str, value: Option<&Value>) -> Result<Value, String>` (`consumer`) | Runs a command on a provider (POST …/command/{oid}?respond=true). |
+| `fn value(addr: &str, slot: u16, oid: &str) -> Result<Value, String>` (`consumer`) | Gets one value now (GET …/value/{oid}). |
+| `const SCOPES: [&str; 4] = ["st2138:mon", "st2138:op", "st2138:cfg", "st2138 …` (`model`) | The four ST 2138-A access scopes. |
+| `const DEFAULT_SCOPE: &str = "st2138:mon"` (`model`) | The default access scope (monitor). |
+| `const SPEC: &str = "v1.2.1-pre-fcd"` (`model`) | The ST 2138-A release that this crate follows (SMPTE/st2138-a VERSION). |
+| `const SDK: &str = "WBS ST 2138 (wbs-st2138)"` (`model`) | The SDK name in the product struct. |
+| `struct Module` (`model`) | One Tap module, as the provider sees it. |
+| `enum Item` (`model`) | What an oid stands for. |
+| `struct Device` (`model`) | The device of one slot: its oids. |
+| `fn simple_oid(text: &str) -> String` (`model`) | Gives a simple oid from any text: letters, digits, underscores, a letter first, max. 31 characters. |
+| `fn is_simple_oid(s: &str) -> bool` (`model`) | Tells if a text is a simple oid. |
+| `fn new(slot: u16, module: Module) -> Device` (`model`, `Device`) | Makes the device of a module in a slot: its params, commands and path map. |
+| `fn prefixes(&self) -> usize` (`model`, `Device`) | Gives the number of endpoints that are prefixes (they need an id, so they are not in the model). |
+| `fn product_value(&self) -> Value` (`model`, `Device`) | Gives the value of the product struct. |
+| `fn constraints() -> Value` (`model`, `Device`) | Gives the shared constraints (device.constraints). |
+| `fn param(&self, oid: &str, with_value: bool) -> Option<Value>` (`model`, `Device`) | Gives a param's descriptor. |
+| `fn command(&self, oid: &str) -> Option<Value>` (`model`, `Device`) | Gives a command's descriptor. |
+| `fn json(&self, detail: &str) -> Value` (`model`, `Device`) | Gives the device model at a detail level (FULL / MINIMAL / SUBSCRIPTIONS / COMMANDS / NONE). |
+| `fn param_oids(&self) -> Vec<String>` (`model`, `Device`) | Gives each top-level param oid, product first. |
+| `fn type_of(kind: &Kind) -> &'static str` (`model`) | Gives the Catena type of a parameter kind. |
+| `fn to_catena(kind: &Kind, v: &Value) -> Option<Value>` (`model`) | Gives a Tap value as a Catena value (None: not read yet, or nothing to show). |
+| `fn from_catena(kind: &Kind, v: &Value) -> Result<Value, String>` (`model`) | Gives a Catena value as the Tap takes it, after a check against the type and the constraint. |
+| `fn value_type(v: &Value) -> Option<&'static str>` (`model`) | Gives the type of a Catena value ("int32_value" → INT32 …). |
+| `fn plug()` (`plugin`) | Registers the ST 2138 plugin. |
+| `const BASE: &str = "/st2138-api/v1"` (`server`) | The base path of the API. |
+| `trait Source: Send + Sync` (`server`) | What the provider serves: the Tap (tap.rs), or a fixture in the tests. |
+| `fn counts() -> (usize, usize)` (`server`) | Gives (requests answered, push streams open). |
+| `struct Request` (`server`) | One HTTP request, read. |
+| `struct Answer` (`server`) | The answer to one request: a status and an optional JSON body. |
+| `fn detail(h: Option<&String>) -> &'static str` (`server`) | Gives the detail level ("FULL" …) from a Detail-Level header (a name or its number). |
+| `fn value_of(src: &dyn Source, d: &Device, fqoid: &str) -> Result<Value, Answer>` (`server`) | Gives a param's value now: a registry parameter as last read, a GET endpoint read now, or the product's fields. |
+| `fn answer(src: &dyn Source, devs: &[Device], r: &Request) -> Answer` (`server`) | Answers one request (all routes but the streams). |
+| `fn conn(src: &dyn Source, mut s: TcpStream)` (`server`) | Handles one connection: a request, and its answer or its stream. |
+| `fn serve(l: TcpListener, src: &'static dyn Source)` (`server`) | Serves on `l` for the life of the Tap, one thread for each connection. |
+| `struct TapSource` (`tap`) | The Tap as an ST 2138 source. |
+| `fn devices() -> Vec<Device>` (`tap`) | Gives each device, in its slot. |
+| `const TOOL_HTML: &str = include_str!("../../web/st2138.html")` | The test tool's page (GET /ST2138). |
+| `const SERVICE: &str = "_st2138._tcp.local."` | The Bonjour service type of an ST 2138 provider. |
+| `fn port() -> u16` | Gives the provider's port: WBS_ST2138_PORT, else 9015. |
+| `fn quiet() -> bool` | Tells if the provider must announce nothing and serve this machine only: the install profile announces nothing, or a dry run (WBS_ST2138_LIVE=1 announces in all cases). |
+| `fn serving() -> Option<(u16, bool)>` | Gives (port, this machine only) while the provider serves. |
+| `fn start()` | Starts the provider on its port (127.0.0.1 only when quiet), announces it and starts the Bonjour browse. |
+| `fn devices() -> Vec<wbs_plugin::Device>` | Gives the plugin's devices for GET /api/plugins: the provider and the consumer. |
+| `fn status(query: &str) -> Value` | Gives the reply of GET /api/st2138. |
+| `fn control(body: &Map<String, Value>) -> Result<Value, String>` | Applies POST /api/st2138: CONTROL, advertise, a manual provider, a test, or a set, command or get on a provider. |
+
+</details>
+
+### Face
+
+| Export | File | What it is |
+|---|---|---|
+| `class St2138View` | [web/index.ts](web/index.ts) | The ST 2138 tab: the PROVIDER, SLOTS, HEARD and TEST modules, their poll and their clicks. |
+
+`data-*` handles (the code looks for them): `data-st`, `data-st-act`, `data-st-addr`, `data-st-count`, `data-st-lamp`, `data-st-list`, `data-st-mode`, `data-st-slot`, `data-st-target`.
+
+`data-*` marks (the face writes them; the XTM's shell or CSS reads them): `data-rack-break`, `data-rack-group`.
+<!-- /made:hooks -->
+
+## Build with it
+
+<!-- made:build -->
+The crate `wbs-st2138` is a member of the workspace of the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap), where this repo is `modules/SMPTE-ST2138.WBSps.ca`. It builds there, not alone. Another crate of the workspace uses it with:
+
+```toml
+[dependencies]
+wbs-st2138 = { path = "../../SMPTE-ST2138.WBSps.ca/rust" }
+```
+
+The example [rust/examples/use_it.rs](rust/examples/use_it.rs):
+
+```rust
+//! A device model with no Tap and no socket: make one module a device in slot 7, then check it against ST 2138-A.
+
+use wbs_st2138::consumer::{check_model, Report};
+use wbs_st2138::model::{Device, Module};
+
+fn main() {
+    let module = Module { name: "demo".into(), version: "1.0.0".into(), endpoints: vec![("/api/demo".into(), true, true)], ..Default::default() };
+    let device = Device::new(7, module);
+    let mut report = Report::default();
+    check_model(&device.json("FULL"), 7, &mut report);
+    assert!(report.fail.is_empty(), "{:?}", report.fail);
+    println!("{} checks passed. Commands: {:?}", report.pass, device.commands.keys());
+}
+```
+
+Build and test:
+
+```sh
+git clone --recurse-submodules https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap && cd Ward-Beck-Audio-Tap
+cargo test -p wbs-st2138
+cargo run -p wbs-st2138 --example use_it
+
+# the face, in the XTM
+git clone --recurse-submodules https://github.com/WardBeckSystems/XTM.WBSps.ca && cd XTM.WBSps.ca
+npm install && npx vite
+```
+<!-- /made:build -->
+
+## Reuse it
+
+<!-- made:reuse -->
+- **As a Tap plugin**: `wbs-st2138` plugs into the Audio Tap. Put it in the dependencies of `host/`; the host finds its `plug()`. Leave it out, and the Tap runs without it.
+- **As a face**: the XTM mounts this repo as `SMPTE-ST2138.WBSps.ca/`. The face imports the parts that it shares (the module shell, the dot screens) from the `src/` of the XTM, so it runs inside the XTM or a page with that folder. The XTM uses it so (`src/views/discovery-view.ts`):
+
+  ```ts
+  import { St2138View } from '../../SMPTE-ST2138.WBSps.ca/web';
+  ```
+- **Licence**: Apache 2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)). Keep the notices. Ward-Beck Systems is a trademark; the licence does not cover the name.
+<!-- /made:reuse -->
+
+## Test
+
+<!-- made:test -->
+The tests and the procedure by hand: [TEST.md](TEST.md). From the XTM's folder:
+
+```sh
+node tools/module-test.mjs SMPTE-ST2138.WBSps.ca
+```
+<!-- /made:test -->
 
 ## Transmitter: each Tap module is a device
 
