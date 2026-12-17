@@ -31,6 +31,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+use wbs_common::guard;
 use wbs_plugin::params::Entry;
 
 /// The base path of the API. Why: the server, Bonjour (TXT path) and the consumer use it.
@@ -165,14 +166,25 @@ fn reason(code: u16) -> &'static str {
     }
 }
 
-/// The CORS headers on each answer. Why: a browser page on another origin (the test tool, the XTM) must read the API.
-const CORS: &str = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, PUT, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization, Detail-Level, Language-Code, Request-Start\r\n";
+/// The CORS headers for a request: none for a program or an unknown web page, else the page's own origin.
+///
+/// Why: the test tool and the XTM are pages of another origin that read the API. ST 2138-A requires no CORS, and a value
+/// here holds the answer of a Tap GET, so an unknown page must not read it (wbs_common::guard, "The node ports").
+fn cors(r: &Request) -> String {
+    match r.headers.get("origin") {
+        Some(o) if guard::origin_allowed(o, guard::policy()) => format!("Vary: Origin\r\nAccess-Control-Allow-Origin: {o}\r\n{CORS}"),
+        _ => "Vary: Origin\r\n".into(),
+    }
+}
+
+/// The methods and headers that `cors` allows. Why: the preflight of a PUT, and of a GET with a Detail-Level.
+const CORS: &str = "Access-Control-Allow-Methods: GET, PUT, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type, Authorization, Detail-Level, Language-Code, Request-Start\r\n";
 
 /// Writes an answer as HTTP/1.1 and closes the connection. Why: each request has one answer.
-fn write_answer(s: &mut TcpStream, a: &Answer) {
+fn write_answer(s: &mut TcpStream, cors: &str, a: &Answer) {
     let body = a.body.as_ref().map(|v| v.to_string()).unwrap_or_default();
     let ctype = if a.body.is_some() { "Content-Type: application/json\r\n" } else { "" };
-    let _ = write!(s, "HTTP/1.1 {} {}\r\n{ctype}Content-Length: {}\r\n{CORS}Connection: close\r\n\r\n{body}", a.status, reason(a.status), body.len());
+    let _ = write!(s, "HTTP/1.1 {} {}\r\n{ctype}Content-Length: {}\r\n{cors}Connection: close\r\n\r\n{body}", a.status, reason(a.status), body.len());
 }
 
 /// Gives the detail level ("FULL" …) from a Detail-Level header (a name or its number). FULL when there is none.
@@ -272,7 +284,12 @@ pub fn answer(src: &dyn Source, devs: &[Device], r: &Request) -> Answer {
     let segs: Vec<&str> = rest.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();
     let m = r.method.as_str();
     let json_body = || serde_json::from_slice::<Value>(&r.body).map_err(|e| err(400, format!("body: {e}")));
-    let write = || if src.control() { Ok(()) } else { Err(err(403, "read only: CONTROL is off on this Tap")) };
+    let page_ok = guard::node_may_write(r.headers.get("origin").map(String::as_str), r.headers.get("host").map(String::as_str), guard::policy());
+    let write = || match (page_ok, src.control()) {
+        (false, _) => Err(err(403, "this web page may not write (WBS_ALLOW_ORIGINS)")),
+        (_, false) => Err(err(403, "read only: CONTROL is off on this Tap")),
+        _ => Ok(()),
+    };
     match (m, segs.as_slice()) {
         ("GET" | "HEAD", ["health"]) => status(200),
         ("GET", ["devices"]) => ok(json!({"slots": devs.iter().map(|d| d.slot).collect::<Vec<_>>()})),
@@ -374,8 +391,8 @@ pub fn answer(src: &dyn Source, devs: &[Device], r: &Request) -> Answer {
 // ---- The streams (server-sent events) ----
 
 /// Writes the head of a server-sent event stream. False when the client is gone. Why: each stream starts with it.
-fn sse_head(s: &mut TcpStream) -> bool {
-    write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n{CORS}Connection: close\r\n\r\n").is_ok()
+fn sse_head(s: &mut TcpStream, cors: &str) -> bool {
+    write!(s, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n{cors}Connection: close\r\n\r\n").is_ok()
 }
 
 /// Writes one event. False when the client is gone. Why: each stream sends its events with it.
@@ -384,8 +401,8 @@ fn sse(s: &mut TcpStream, v: &Value) -> bool {
 }
 
 /// Sends a finite stream: its events, then the end. Why: the /stream routes of ST 2138-A.
-fn stream_list(s: &mut TcpStream, list: Vec<Value>) {
-    if sse_head(s) {
+fn stream_list(s: &mut TcpStream, cors: &str, list: Vec<Value>) {
+    if sse_head(s, cors) {
         for v in list {
             if !sse(s, &v) {
                 return;
@@ -397,8 +414,8 @@ fn stream_list(s: &mut TcpStream, list: Vec<Value>) {
 /// Sends /connect: each value change while it is open, as push updates.
 ///
 /// Why: ST 2138 clients subscribe to the changes and do not poll.
-fn connect(src: &dyn Source, s: &mut TcpStream, detail: &str) {
-    if !sse_head(s) {
+fn connect(src: &dyn Source, s: &mut TcpStream, cors: &str, detail: &str) {
+    if !sse_head(s, cors) {
         return;
     }
     STREAMS.fetch_add(1, Ordering::Relaxed);
@@ -447,8 +464,9 @@ pub fn conn(src: &dyn Source, mut s: TcpStream) {
     let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
     let Some(r) = read_request(&s) else { return };
     CLIENTS.fetch_add(1, Ordering::Relaxed);
+    let cors = cors(&r);
     if r.method == "OPTIONS" {
-        write_answer(&mut s, &status(204));
+        write_answer(&mut s, &cors, &status(204));
         return;
     }
     let segs: Vec<String> = r.path.strip_prefix(BASE).unwrap_or("").trim_matches('/').split('/').map(String::from).collect();
@@ -458,9 +476,9 @@ pub fn conn(src: &dyn Source, mut s: TcpStream) {
         let devs = src.devices();
         let det = detail(r.headers.get("detail-level"));
         if segs == ["connect"] {
-            return connect(src, &mut s, det);
+            return connect(src, &mut s, &cors, det);
         }
-        let Some(i) = find(&devs, segs[0]) else { return write_answer(&mut s, &err(404, format!("no device in slot {}", segs[0]))) };
+        let Some(i) = find(&devs, segs[0]) else { return write_answer(&mut s, &cors, &err(404, format!("no device in slot {}", segs[0]))) };
         let d = &devs[i];
         match &segs[1..] {
             // The device model as components: the device's own fields, each param, each command.
@@ -475,11 +493,11 @@ pub fn conn(src: &dyn Source, mut s: TcpStream) {
                 for (oid, c) in commands.and_then(|p| p.as_object().cloned()).unwrap_or_default() {
                     list.push(json!({"command": {"oid": oid, "command": c}}));
                 }
-                stream_list(&mut s, list);
+                stream_list(&mut s, &cors, list);
             }
             ["param-info", "stream"] => {
                 let list = d.param_oids().iter().filter_map(|o| Some(info(o, &d.param(o, false)?))).collect();
-                stream_list(&mut s, list);
+                stream_list(&mut s, &cors, list);
             }
             ["param-info", oid @ .., "stream"] => {
                 let fq = oid.join("/");
@@ -489,22 +507,22 @@ pub fn conn(src: &dyn Source, mut s: TcpStream) {
                         for (k, c) in p["params"].as_object().cloned().unwrap_or_default() {
                             list.push(info(&format!("{fq}/{k}"), &c));
                         }
-                        stream_list(&mut s, list);
+                        stream_list(&mut s, &cors, list);
                     }
-                    None => write_answer(&mut s, &err(404, format!("no param {fq}"))),
+                    None => write_answer(&mut s, &cors, &err(404, format!("no param {fq}"))),
                 }
             }
-            _ => write_answer(&mut s, &err(404, "no such stream")),
+            _ => write_answer(&mut s, &cors, &err(404, "no such stream")),
         }
         return;
     }
     let devs = src.devices();
     let a = answer(src, &devs, &r);
     if r.method == "HEAD" {
-        let _ = write!(s, "HTTP/1.1 {} {}\r\n{CORS}Connection: close\r\n\r\n", a.status, reason(a.status));
+        let _ = write!(s, "HTTP/1.1 {} {}\r\n{cors}Connection: close\r\n\r\n", a.status, reason(a.status));
         return;
     }
-    write_answer(&mut s, &a);
+    write_answer(&mut s, &cors, &a);
 }
 
 /// Serves on `l` for the life of the Tap, one thread for each connection. Why: lib.rs start() and the tests call it.
