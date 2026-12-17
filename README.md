@@ -327,7 +327,7 @@ node tools/module-test.mjs SMPTE-ST2138.WBSps.ca
 
 ## API (on the Tap, `localhost:8467`)
 
-GET  /ST2138                                   the test tool (?embed: the bucket alone)
+    GET  /ST2138                                   the test tool (?embed: the bucket alone)
     GET  /api/st2138[?open=<host:port>&slot=<n>]   {transmit, receive: {providers, manual, open}, test, events}
     POST /api/st2138  {"control": bool} | {"advertise": bool} | {"add": "host:port"} | {"remove": "host:port"}
                       | {"test": "host:port", "full"?: bool}
