@@ -3,10 +3,10 @@
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|
-| **M9015 ST 2138 Provider** | EACH TAP MODULE AS A DEVICE | [#discovery-9](https://xtm.wbsps.ca/#discovery-9) | new module | [wbs-st2138](https://github.com/WardBeckSystems/SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
-| **M9015 ST 2138 Slots** | THE DEVICES AND THEIR SLOTS | [#discovery-9](https://xtm.wbsps.ca/#discovery-9) | new module | [wbs-st2138](https://github.com/WardBeckSystems/SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
-| **M9015 ST 2138 Heard** | THE PROVIDERS ON THE NETWORK | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-st2138](https://github.com/WardBeckSystems/SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
-| **M9015 ST 2138 Tester** | CHECKS ONE PROVIDER AGAINST THE STANDARD | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-st2138](https://github.com/WardBeckSystems/SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
+| **M9015 ST 2138 Provider** | EACH TAP MODULE AS A DEVICE | [#discovery-9](https://xtm.wbsps.ca/#discovery-9) | new module | [wbs-st2138](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
+| **M9015 ST 2138 Slots** | THE DEVICES AND THEIR SLOTS | [#discovery-9](https://xtm.wbsps.ca/#discovery-9) | new module | [wbs-st2138](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
+| **M9015 ST 2138 Heard** | THE PROVIDERS ON THE NETWORK | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-st2138](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
+| **M9015 ST 2138 Tester** | CHECKS ONE PROVIDER AGAINST THE STANDARD | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-st2138](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
 <!-- /made:top -->
 
 SMPTE-ST2138.WBSps.ca holds the **SMPTE ST 2138** (Catena, the control plane for media devices) module of the
@@ -132,7 +132,7 @@ The Tap answers on `http://localhost:8467`. The answers below are from a Tap wit
 <!-- made:hooks -->
 ### DSP and engine
 
-Crate [`wbs-st2138`](https://github.com/WardBeckSystems/SMPTE-ST2138.WBSps.ca/tree/main/rust/src)
+Crate [`wbs-st2138`](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca/tree/main/rust/src)
 
 <details>
 <summary>51 public items</summary>

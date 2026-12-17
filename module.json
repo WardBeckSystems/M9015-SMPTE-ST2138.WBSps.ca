@@ -8,7 +8,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/SMPTE-ST2138.WBSps.ca", "path": "rust/src", "crate": "wbs-st2138" },
+      "core": { "repo": "WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca", "path": "rust/src", "crate": "wbs-st2138" },
       "engine": { "plugin": "st2138", "device": "provider" },
       "io": { "in": "data", "out": "data" },
       "guide": [
@@ -26,7 +26,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/SMPTE-ST2138.WBSps.ca", "path": "rust/src", "crate": "wbs-st2138" },
+      "core": { "repo": "WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca", "path": "rust/src", "crate": "wbs-st2138" },
       "engine": { "plugin": "st2138", "device": "provider" },
       "io": { "in": "data", "out": "data" },
       "guide": [
@@ -43,7 +43,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/SMPTE-ST2138.WBSps.ca", "path": "rust/src", "crate": "wbs-st2138" },
+      "core": { "repo": "WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca", "path": "rust/src", "crate": "wbs-st2138" },
       "engine": { "plugin": "st2138", "device": "consumer" },
       "io": { "in": "data", "out": "data" },
       "guide": [
@@ -61,7 +61,7 @@
       "view": "discovery",
       "archive": null,
       "from": null,
-      "core": { "repo": "WardBeckSystems/SMPTE-ST2138.WBSps.ca", "path": "rust/src", "crate": "wbs-st2138" },
+      "core": { "repo": "WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca", "path": "rust/src", "crate": "wbs-st2138" },
       "engine": { "plugin": "st2138", "device": "consumer" },
       "io": { "in": "data", "out": "data" },
       "guide": [
