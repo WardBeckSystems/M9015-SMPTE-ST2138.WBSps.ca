@@ -1,0 +1,17 @@
+{
+  "view": "discovery-smpte-st-2138",
+  "modules": [
+    {
+      "model": "M9015",
+      "keys": 3,
+      "lit": [],
+      "dm": []
+    },
+    {
+      "model": "M9015",
+      "keys": 1,
+      "lit": [],
+      "dm": []
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "views": [
-    {"view": "discovery", "page": {".st2138-tools": 1, ".st2138-test": 1}, "golden": false}
+    {"view": "discovery", "tab": "SMPTE ST 2138", "minModules": 2, "models": ["M9015"], "selectors": {".st2138-tools": 1, ".st2138-test": 1}}
   ],
   "rust": {"crates": ["wbs-st2138"]},
   "api": [
