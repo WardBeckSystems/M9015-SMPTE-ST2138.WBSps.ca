@@ -6,7 +6,7 @@
 | **M9015 ST 2138 Provider** | EACH TAP MODULE AS A DEVICE | [#discovery-9](https://xtm.wbsps.ca/#discovery-9) | new module | [wbs-st2138](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
 | **M9015 ST 2138 Slots** | THE DEVICES AND THEIR SLOTS | [#discovery-9](https://xtm.wbsps.ca/#discovery-9) | new module | [wbs-st2138](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
 | **M9015 ST 2138 Heard** | THE PROVIDERS ON THE NETWORK | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-st2138](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
-| **M9015 ST 2138 Tester** | CHECKS ONE PROVIDER AGAINST THE STANDARD | [#discovery](https://xtm.wbsps.ca/#discovery) | new module | [wbs-st2138](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
+| **M9015 ST 2138 Tester** | CHECKS ONE PROVIDER AGAINST THE STANDARD | [#discovery-9](https://xtm.wbsps.ca/#discovery-9) | new module | [wbs-st2138](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca/tree/main/rust/src) |
 <!-- /made:top -->
 
 SMPTE-ST2138.WBSps.ca holds the **SMPTE ST 2138** (Catena, the control plane for media devices) module of the
@@ -85,6 +85,12 @@ Open the XTM at [#discovery-9](https://xtm.wbsps.ca/#discovery-9) and [#discover
 | This TAP's ST 2138 provider on Bonjour (_st2138._tcp) | key |
 | Consumers may set values and run commands (off: read only) | key |
 | The TAP's ST 2138 test tool (/ST2138) | key |
+
+**M9015 ST 2138 Tester**
+
+| Control | Kind |
+|---|---|
+| RUN | key |
 <!-- /made:controls -->
 
 ## Ins and outs
