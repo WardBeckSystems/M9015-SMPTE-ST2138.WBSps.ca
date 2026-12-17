@@ -148,6 +148,34 @@ fn reads_and_writes() {
     assert_eq!(c("GET", "/9", None).0, 404);
 }
 
+/// A web page that is not known reads nothing (no CORS headers) and writes nothing, also with CONTROL on; a program and a
+/// Ward-Beck page do.
+#[test]
+fn a_foreign_page_reads_and_writes_nothing() {
+    let (f, addr) = serve();
+    f.control.store(true, Ordering::Relaxed);
+    let ask = |method: &str, path: &str, origin: Option<&str>, body: &str| -> String {
+        let mut s = TcpStream::connect(&addr).unwrap();
+        let o = origin.map(|o| format!("Origin: {o}\r\n")).unwrap_or_default();
+        write!(s, "{method} /st2138-api/v1{path} HTTP/1.1\r\nHost: {addr}\r\n{o}Content-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+        let mut t = String::new();
+        let _ = std::io::Read::read_to_string(&mut s, &mut t);
+        t
+    };
+    let (evil, xtm, off) = (Some("https://evil.example"), Some("https://xtm.wbsps.ca"), r#"{"int32_value": 0}"#);
+    for (m, p) in [("OPTIONS", "/1/value/faders_3_on"), ("GET", "/devices"), ("GET", "/1/stream")] {
+        assert!(!ask(m, p, evil, "").contains("Access-Control"), "{m} {p}");
+        assert!(ask(m, p, xtm, "").contains("Access-Control-Allow-Origin: https://xtm.wbsps.ca\r\n"), "{m} {p}");
+    }
+    assert!(ask("PUT", "/1/value/faders_3_on", evil, off).starts_with("HTTP/1.1 403"));
+    assert!(ask("POST", "/1/command/faders_reset", evil, "").starts_with("HTTP/1.1 403"));
+    assert_eq!(f.value("faders/3/on"), json!(true));
+    for o in [None, xtm] {
+        assert!(ask("PUT", "/1/value/faders_3_on", o, off).starts_with("HTTP/1.1 204"), "{o:?}");
+    }
+    assert_eq!(f.value("faders/3/on"), json!(false));
+}
+
 #[test]
 fn values_are_pushed() {
     let (f, addr) = serve();
