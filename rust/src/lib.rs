@@ -105,7 +105,9 @@ pub fn port_taken() -> bool {
 ///
 /// Why: the plugin calls it once when the Tap starts.
 pub fn start() {
-    let _ = SERVING.set(listen(port(), quiet(), wbs_common::bind::RETRY, &tap::TapSource));
+    // every interface only where the profile's firewall opens :9015 (linux/tap-ports.tsv, Tap #83)
+    let local = !wbs_common::profile::lan("st2138", Some("WBS_ST2138_LIVE"));
+    let _ = SERVING.set(listen(port(), local, wbs_common::bind::RETRY, &tap::TapSource));
     announce();
     std::thread::Builder::new().name("st2138-find".into()).spawn(browse).ok();
 }
