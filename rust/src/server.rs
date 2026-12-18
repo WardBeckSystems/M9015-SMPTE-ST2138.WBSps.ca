@@ -27,11 +27,12 @@
 use crate::model::{self, Device, Item};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use wbs_common::guard;
+use wbs_common::request::{self, HeadError};
 use wbs_plugin::params::Entry;
 
 /// The base path of the API. Why: the server, Bonjour (TXT path) and the consumer use it.
@@ -80,56 +81,35 @@ pub struct Request {
     pub body: Vec<u8>,
 }
 
-/// Reads one HTTP/1.1 request (the request line, the headers, the body by Content-Length). None on a bad request.
-///
-/// Why: the server has no HTTP library. It needs only this much of HTTP.
-fn read_request(s: &TcpStream) -> Option<Request> {
-    let mut r = BufReader::new(s.try_clone().ok()?);
-    let mut first = String::new();
-    r.read_line(&mut first).ok()?;
-    let mut w = first.split_whitespace();
-    let (method, target) = (w.next()?.to_string(), w.next()?.to_string());
-    let mut headers = BTreeMap::new();
-    loop {
-        let mut l = String::new();
-        if r.read_line(&mut l).ok()? == 0 {
-            break;
-        }
-        let l = l.trim_end();
-        if l.is_empty() {
-            break;
-        }
-        if let Some((k, v)) = l.split_once(':') {
-            headers.insert(k.trim().to_ascii_lowercase(), v.trim().to_string());
-        }
-    }
-    let len: usize = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
-    if len > 4 << 20 {
-        return None;
-    }
-    let mut body = vec![0u8; len];
-    r.read_exact(&mut body).ok()?;
-    let (path, query) = target.split_once('?').map(|(p, q)| (p.to_string(), q.to_string())).unwrap_or((target, String::new()));
-    Some(Request { method, path: pct_decode(&path), query, headers, body })
+/// Why a request was not read: the peer closed or sent a bad one, or its head is over 64 KiB (answer 431).
+enum Unread {
+    Bad,
+    TooLarge,
 }
 
-/// Decodes %XX in a path or query. Why: a fqoid or an address can come encoded.
-fn pct_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(n) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(n);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(b[i]);
-        i += 1;
+/// Reads one HTTP/1.1 request: the head with wbs_common's bounded reader (64 KiB, Tap #76), the body by Content-Length.
+///
+/// Why: the server has no HTTP library. It needs only this much of HTTP.
+fn read_request(s: &TcpStream) -> Result<Request, Unread> {
+    let mut r = BufReader::new(s.try_clone().map_err(|_| Unread::Bad)?);
+    let head = match request::read_head(&mut r) {
+        Ok(h) => h,
+        Err(HeadError::TooLarge) => return Err(Unread::TooLarge),
+        Err(HeadError::Closed) => return Err(Unread::Bad),
+    };
+    if head.method.is_empty() {
+        return Err(Unread::Bad);
     }
-    String::from_utf8_lossy(&out).into_owned()
+    let len = head.content_length();
+    if len > 4 << 20 {
+        return Err(Unread::Bad);
+    }
+    let mut body = vec![0u8; len];
+    r.read_exact(&mut body).map_err(|_| Unread::Bad)?;
+    let (path, query) = head.path_query();
+    let query = query.to_string();
+    let headers: BTreeMap<String, String> = head.headers.into_iter().collect();
+    Ok(Request { method: head.method, path, query, headers, body })
 }
 
 /// The answer to one request: a status and an optional JSON body. Why: answer() gives it, and the tests check it.
@@ -462,8 +442,19 @@ fn connect(src: &dyn Source, s: &mut TcpStream, cors: &str, detail: &str) {
 /// Handles one connection: a request, and its answer or its stream. Why: serve() runs it in a thread for each client.
 pub fn conn(src: &dyn Source, mut s: TcpStream) {
     let _ = s.set_read_timeout(Some(Duration::from_secs(10)));
-    let Some(r) = read_request(&s) else { return };
+    let r = match read_request(&s) {
+        Ok(r) => r,
+        Err(Unread::TooLarge) => return request::refuse_too_large(&mut s),
+        Err(Unread::Bad) => return,
+    };
     CLIENTS.fetch_add(1, Ordering::Relaxed);
+    // DNS rebinding: every request, read or write, must name this machine as its Host (Tap #72).
+    let local = s.local_addr().map(|a| a.ip().to_string()).unwrap_or_default();
+    if !guard::host_allowed_at(r.headers.get("host").map(String::as_str), &local) {
+        let peer = s.peer_addr().map(|a| a.ip().to_string()).unwrap_or_default();
+        guard::log_refusal(&format!("host {}", r.headers.get("host").map(String::as_str).unwrap_or("")), &r.method, &format!("{} on the ST 2138 port", r.path), &peer);
+        return write_answer(&mut s, "Vary: Origin\r\n", &err(403, "this host name is not this machine (WBS_ALLOW_HOSTS)"));
+    }
     let cors = cors(&r);
     if r.method == "OPTIONS" {
         write_answer(&mut s, &cors, &status(204));

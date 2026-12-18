@@ -45,8 +45,9 @@ pub(crate) use store::{slot_of, state};
 
 use bonjour::{announce, browse, heard, ANNOUNCED};
 use serde_json::{json, Map, Value};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use store::save;
+use wbs_common::bind::Binding;
 use wbs_common::now_f64;
 
 /// The maximum number of events in the list. Why: the face shows the last events only.
@@ -86,36 +87,40 @@ pub(crate) fn event(msg: String) {
 
 // ---- Serving ----
 
-/// The provider's (port, this machine only), set once at the start; None when the port was not free.
-static SERVING: OnceLock<Option<(u16, bool)>> = OnceLock::new();
+/// The provider's port, bound at the start or tried again each 30 s while taken (Tap #74).
+static SERVING: OnceLock<Arc<Binding>> = OnceLock::new();
 
 /// Gives (port, this machine only) while the provider serves. Why: the status, Bonjour and the devices list need it.
 pub fn serving() -> Option<(u16, bool)> {
-    SERVING.get().copied().flatten()
+    SERVING.get().and_then(|b| b.served())
 }
 
+/// True while the port is taken by another program. Why: the face says PORT TAKEN.
+pub fn port_taken() -> bool {
+    SERVING.get().is_some_and(|b| b.port_taken())
+}
 
-/// Starts the provider on its port (127.0.0.1 only when quiet), announces it and starts the Bonjour browse.
+/// Starts the provider on its port (127.0.0.1 only when quiet), announces it and starts the Bonjour browse. A port
+/// taken now is tried again each 30 s, and announced once served (Tap #74).
 ///
 /// Why: the plugin calls it once when the Tap starts.
 pub fn start() {
-    let p = port();
-    let local = quiet();
-    let bind = if local { ("127.0.0.1", p) } else { ("0.0.0.0", p) };
-    let served = match std::net::TcpListener::bind(bind) {
-        Ok(l) => {
-            std::thread::Builder::new().name("st2138-provider".into()).spawn(move || server::serve(l, &tap::TapSource)).ok();
-            wbs_log::info("ST 2138", &format!("ST 2138 REST on {}:{p}{}", if local { "127.0.0.1" } else { "every interface" }, server::BASE));
-            Some((p, local))
-        }
-        Err(e) => {
-            wbs_log::warn("ST 2138", &format!("ST 2138 off: :{p}: {e}"));
-            None
-        }
-    };
-    let _ = SERVING.set(served);
+    let _ = SERVING.set(listen(port(), quiet(), wbs_common::bind::RETRY, &tap::TapSource));
     announce();
     std::thread::Builder::new().name("st2138-find".into()).spawn(browse).ok();
+}
+
+/// Binds `p` (this machine only when `local`), each `every` until free, serves `src` on it and announces it.
+///
+/// Why: start() and the test of a taken port.
+pub(crate) fn listen(p: u16, local: bool, every: std::time::Duration, src: &'static dyn server::Source) -> Arc<Binding> {
+    let ip = if local { "127.0.0.1" } else { "0.0.0.0" };
+    wbs_common::bind::keep_bound_every(every, "ST 2138", "ST 2138", p, local, move || std::net::TcpListener::bind((ip, p)), move |l| {
+        std::thread::Builder::new().name("st2138-provider".into()).spawn(move || server::serve(l, src)).ok();
+        wbs_log::info("ST 2138", &format!("ST 2138 REST on {}:{p}{}", if local { "127.0.0.1" } else { "every interface" }, server::BASE));
+        // a late bind: announce now (at the start, SERVING is not set yet, and start() announces)
+        announce();
+    })
 }
 
 // ---- The API ----
@@ -137,7 +142,7 @@ pub fn devices() -> Vec<wbs_plugin::Device> {
             kind: "st2138-provider".into(),
             on: serving().is_some(),
             endpoints: vec!["/api/st2138#control".into(), "/api/st2138#advertise".into()],
-            extra: json!({"port": serving().map(|s| s.0).unwrap_or_else(port), "local_only": serving().map(|s| s.1), "slots": slots,
+            extra: json!({"port": serving().map(|s| s.0).unwrap_or_else(port), "local_only": serving().map(|s| s.1), "port_taken": port_taken(), "slots": slots,
                           "requests": requests, "streams": streams, "control": control, "advertise": advertise}),
             ..Default::default()
         },
@@ -197,7 +202,7 @@ pub fn status(query: &str) -> Value {
     let (requests, streams) = server::counts();
     json!({
         "transmit": {
-            "port": serving().map(|s| s.0), "local_only": serving().map(|s| s.1), "base": server::BASE, "spec": model::SPEC,
+            "port": serving().map(|s| s.0), "serving": serving().is_some(), "port_taken": port_taken(), "local_only": serving().map(|s| s.1), "base": server::BASE, "spec": model::SPEC,
             "control": control, "advertise": advertise, "announced": ANNOUNCED.lock().map(|a| a.is_some()).unwrap_or(false),
             "requests": requests, "streams": streams,
             "devices": if serving().is_some() { mine() } else { Vec::new() },

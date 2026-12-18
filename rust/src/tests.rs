@@ -181,7 +181,7 @@ fn values_are_pushed() {
     let (f, addr) = serve();
     let mut s = TcpStream::connect(&addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-    write!(s, "GET /st2138-api/v1/connect HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+    write!(s, "GET /st2138-api/v1/connect HTTP/1.1\r\nHost: {addr}\r\n\r\n").unwrap();
     let mut r = BufReader::new(s);
     let mut line = String::new();
     while line != "\r\n" {
@@ -206,13 +206,72 @@ fn device_stream_is_components() {
     let (_, addr) = serve();
     let mut s = TcpStream::connect(&addr).unwrap();
     s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-    write!(s, "GET /st2138-api/v1/1/stream HTTP/1.1\r\nHost: x\r\n\r\n").unwrap();
+    write!(s, "GET /st2138-api/v1/1/stream HTTP/1.1\r\nHost: {addr}\r\n\r\n").unwrap();
     let mut text = String::new();
     let _ = std::io::Read::read_to_string(&mut s, &mut text);
     let events: Vec<Value> = text.lines().filter_map(|l| l.strip_prefix("data: ")).map(|d| serde_json::from_str(d).unwrap()).collect();
     assert!(events[0]["device"]["slot"] == 1 && events[0]["device"].get("params").is_none());
     assert!(events.iter().any(|e| e["param"]["oid"] == "product"));
     assert!(events.iter().any(|e| e["command"]["oid"] == "post_faders"));
+}
+
+/// Sends raw bytes to a server and gives the whole answer. Why: the tests of bad requests.
+fn raw(addr: &str, req: &[u8]) -> String {
+    let mut s = TcpStream::connect(addr).unwrap();
+    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let _ = s.write_all(req);
+    let mut out = Vec::new();
+    let _ = std::io::Read::read_to_end(&mut s, &mut out);
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// DNS rebinding: a hostile Host reads nothing, with or without an Origin; this machine's address reads (Tap #72).
+#[test]
+fn a_rebound_host_reads_nothing() {
+    let (_, addr) = serve();
+    let port = addr.rsplit(':').next().unwrap();
+    for h in ["rebound.example".to_string(), format!("rebound.example:{port}")] {
+        let a = raw(&addr, format!("GET /st2138-api/v1/1 HTTP/1.1\r\nHost: {h}\r\n\r\n").as_bytes());
+        assert!(a.starts_with("HTTP/1.1 403") && !a.contains("\"slot\""), "{h}: {a}");
+    }
+    let a = raw(&addr, format!("GET /st2138-api/v1/1 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n").as_bytes());
+    assert!(a.starts_with("HTTP/1.1 200") && a.contains("\"slot\":1"), "{a}");
+    let a = raw(&addr, b"GET /st2138-api/v1/1 HTTP/1.0\r\n\r\n");
+    assert!(a.starts_with("HTTP/1.1 200"), "no Host (a script): {a}");
+}
+
+/// A split UTF-8 escape is a 404, not a panic; a 1 MiB header line gets 431 or a close (Tap #76).
+#[test]
+fn bad_requests_do_not_hurt() {
+    let (_, addr) = serve();
+    let a = raw(&addr, "GET /%aé HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".as_bytes());
+    assert!(a.starts_with("HTTP/1.1 404"), "{a}");
+    let a = raw(&addr, "GET /st2138-api/v1/1/value/%aé HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".as_bytes());
+    assert!(a.starts_with("HTTP/1.1 404"), "{a}");
+    let mut big = b"GET /st2138-api/v1/devices HTTP/1.1\r\nX-Big: ".to_vec();
+    big.extend(std::iter::repeat_n(b'a', 1 << 20));
+    let a = raw(&addr, &big);
+    assert!(a.is_empty() || a.starts_with("HTTP/1.1 431"), "{a}");
+    let a = raw(&addr, b"GET /st2138-api/v1/devices HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    assert!(a.starts_with("HTTP/1.1 200"), "{a}");
+}
+
+/// A port taken at the start serves soon after it is freed (Tap #74).
+#[test]
+fn a_taken_port_serves_when_freed() {
+    let f: &'static Fixture = Box::leak(Box::new(Fixture::new()));
+    let held = TcpListener::bind("127.0.0.1:0").unwrap();
+    let p = held.local_addr().unwrap().port();
+    let b = crate::listen(p, true, Duration::from_millis(50), f);
+    assert!(!b.serving() && b.port_taken());
+    drop(held);
+    let t = std::time::Instant::now();
+    while !b.serving() && t.elapsed() < Duration::from_secs(5) {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(b.served(), Some((p, true)));
+    let a = raw(&format!("127.0.0.1:{p}"), b"GET /st2138-api/v1/devices HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    assert!(a.starts_with("HTTP/1.1 200") && a.contains("\"slots\":[1,4]"), "{a}");
 }
 
 /// WBS_ST2138_DUMP=<dir>: writes each fixture model there, for SMPTE's own validator (st2138 validate <file>).
