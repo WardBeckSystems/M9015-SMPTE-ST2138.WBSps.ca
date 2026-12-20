@@ -41,9 +41,9 @@ fn params() -> Vec<Param> {
 impl Fixture {
     /// Gives the fixture with its first values. CONTROL is off.
     fn new() -> Fixture {
-        let v = [("faders/3/level", json!(-6.5)), ("faders/3/on", json!(true)), ("faders/bank", json!(2)), ("faders/mode", json!("VCA")), ("faders/name", json!("HOST")), ("timer/a/run", json!(false))];
+        let first_values = [("faders/3/level", json!(-6.5)), ("faders/3/on", json!(true)), ("faders/bank", json!(2)), ("faders/mode", json!("VCA")), ("faders/name", json!("HOST")), ("timer/a/run", json!(false))];
         Fixture {
-            values: Mutex::new(v.into_iter().map(|(k, x)| (k.to_string(), (x, 1))).collect()),
+            values: Mutex::new(first_values.into_iter().map(|(path, value)| (path.to_string(), (value, 1))).collect()),
             rev: Mutex::new(1),
             control: AtomicBool::new(false),
             posts: Mutex::new(Vec::new()),
@@ -51,22 +51,26 @@ impl Fixture {
     }
     /// Gives the registry entries of a module, with their values now.
     fn entries(&self, module: &str) -> Vec<Entry> {
-        let v = self.values.lock().unwrap();
-        params().into_iter().filter(|p| p.module == module).map(|p| {
-            let (value, rev) = v.get(&p.path).cloned().unwrap_or((Value::Null, 0));
-            Entry { param: p, value, rev }
+        let values = self.values.lock().unwrap();
+        params().into_iter().filter(|parameter| parameter.module == module).map(|parameter| {
+            let (value, rev) = values.get(&parameter.path).cloned().unwrap_or((Value::Null, 0));
+            Entry { param: parameter, value, rev }
         }).collect()
     }
 }
 
+/// The endpoints of a fixture module: (path, GET, POST).
+type Endpoints<'path> = Vec<(&'path str, bool, bool)>;
+
 impl Source for Fixture {
     fn devices(&self) -> Vec<Device> {
-        let m = |name: &str, slot: u16, eps: Vec<(&str, bool, bool)>| {
-            Device::new(slot, Module { name: name.into(), host: "test".into(), version: "1.0.0".into(), endpoints: eps.into_iter().map(|(p, g, po)| (p.to_string(), g, po)).collect(), params: self.entries(name) })
+        let device = |name: &str, slot: u16, endpoints: Endpoints| {
+            let endpoints = endpoints.into_iter().map(|(path, get, post)| (path.to_string(), get, post)).collect();
+            Device::new(slot, Module { name: name.into(), host: "test".into(), version: "1.0.0".into(), endpoints, params: self.entries(name) })
         };
         vec![
-            m("faders", 1, vec![("/api/faders", true, true), ("/api/faders/ch/", false, true)]),
-            m("timer", 4, vec![("/api/timer", true, true)]),
+            device("faders", 1, vec![("/api/faders", true, true), ("/api/faders/ch/", false, true)]),
+            device("timer", 4, vec![("/api/timer", true, true)]),
         ]
     }
     fn get(&self, path: &str) -> Result<Value, String> {
@@ -77,19 +81,19 @@ impl Source for Fixture {
         Ok(json!({"posted": path}))
     }
     fn set(&self, path: &str, value: &Value) -> Result<Value, String> {
-        let mut r = self.rev.lock().unwrap();
-        *r += 1;
-        self.values.lock().unwrap().insert(path.to_string(), (value.clone(), *r));
+        let mut revision = self.rev.lock().unwrap();
+        *revision += 1;
+        self.values.lock().unwrap().insert(path.to_string(), (value.clone(), *revision));
         Ok(json!({"ok": true}))
     }
     fn value(&self, path: &str) -> Value {
-        self.values.lock().unwrap().get(path).map(|x| x.0.clone()).unwrap_or(Value::Null)
+        self.values.lock().unwrap().get(path).map(|stored| stored.0.clone()).unwrap_or(Value::Null)
     }
-    fn since(&self, rev: u64) -> (u64, Vec<Entry>) {
+    fn since(&self, revision: u64) -> (u64, Vec<Entry>) {
         let now = *self.rev.lock().unwrap();
         let mut all = self.entries("faders");
         all.extend(self.entries("timer"));
-        (now, all.into_iter().filter(|e| e.rev > rev).collect())
+        (now, all.into_iter().filter(|entry| entry.rev > revision).collect())
     }
     fn control(&self) -> bool {
         self.control.load(Ordering::Relaxed)
@@ -98,104 +102,104 @@ impl Source for Fixture {
 
 /// Serves a fixture on a free port of 127.0.0.1. Gives the fixture and its address. Why: each test has its own server.
 fn serve() -> (&'static Fixture, String) {
-    let f: &'static Fixture = Box::leak(Box::new(Fixture::new()));
-    let l = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = l.local_addr().unwrap().to_string();
-    std::thread::spawn(move || server::serve(l, f));
-    (f, addr)
+    let fixture: &'static Fixture = Box::leak(Box::new(Fixture::new()));
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    std::thread::spawn(move || server::serve(listener, fixture));
+    (fixture, address)
 }
 
 #[test]
 fn the_tester_passes_the_provider() {
-    let (_, addr) = serve();
-    let mut r = Report::default();
-    consumer::run_test(&consumer::base_of(&addr), &mut r);
-    assert!(r.fail.is_empty(), "{:#?}", r.fail);
-    assert_eq!(r.slots, 2);
-    assert!(r.pass > 60, "{} checks", r.pass);
+    let (_, address) = serve();
+    let mut report = Report::default();
+    consumer::run_test(&consumer::base_of(&address), &mut report);
+    assert!(report.fail.is_empty(), "{:#?}", report.fail);
+    assert_eq!(report.slots, 2);
+    assert!(report.pass > 60, "{} checks", report.pass);
 }
 
 #[test]
 fn reads_and_writes() {
-    let (f, addr) = serve();
-    let base = consumer::base_of(&addr);
-    let c = |m: &str, p: &str, b: Option<Value>| consumer::call(m, &format!("{base}{p}"), b.as_ref()).unwrap();
-    assert_eq!(c("GET", "/devices", None), (200, json!({"slots": [1, 4]})));
-    assert_eq!(c("GET", "/1/value/faders_3_level", None), (200, json!({"float32_value": -6.5})));
-    assert_eq!(c("GET", "/1/value/product/vendor", None), (200, json!({"string_value": "Ward-Beck Systems"})));
-    let got = c("GET", "/1/value/get_faders", None).1;
+    let (fixture, address) = serve();
+    let base = consumer::base_of(&address);
+    let call = |method: &str, path: &str, body: Option<Value>| consumer::call(method, &format!("{base}{path}"), body.as_ref()).unwrap();
+    assert_eq!(call("GET", "/devices", None), (200, json!({"slots": [1, 4]})));
+    assert_eq!(call("GET", "/1/value/faders_3_level", None), (200, json!({"float32_value": -6.5})));
+    assert_eq!(call("GET", "/1/value/product/vendor", None), (200, json!({"string_value": "Ward-Beck Systems"})));
+    let got = call("GET", "/1/value/get_faders", None).1;
     assert_eq!(serde_json::from_str::<Value>(got["string_value"].as_str().unwrap()).unwrap(), json!({"ok": true, "path": "/api/faders"}));
     // CONTROL off: read only.
-    assert_eq!(c("PUT", "/1/value/faders_3_level", Some(json!({"float32_value": -3.0}))).0, 403);
-    f.control.store(true, Ordering::Relaxed);
-    assert_eq!(c("PUT", "/1/value/faders_3_level", Some(json!({"float32_value": -3.0}))).0, 204);
-    assert_eq!(f.value("faders/3/level"), json!(-3.0));
-    assert_eq!(c("PUT", "/1/value/faders_3_level", Some(json!({"float32_value": 30.0}))).0, 400, "outside its range");
-    assert_eq!(c("PUT", "/1/value/faders_bank", Some(json!({"int32_value": 3}))).0, 403, "read only");
-    assert_eq!(c("PUT", "/1/value/faders_mode", Some(json!({"string_value": "XYZ"}))).0, 400);
+    assert_eq!(call("PUT", "/1/value/faders_3_level", Some(json!({"float32_value": -3.0}))).0, 403);
+    fixture.control.store(true, Ordering::Relaxed);
+    assert_eq!(call("PUT", "/1/value/faders_3_level", Some(json!({"float32_value": -3.0}))).0, 204);
+    assert_eq!(fixture.value("faders/3/level"), json!(-3.0));
+    assert_eq!(call("PUT", "/1/value/faders_3_level", Some(json!({"float32_value": 30.0}))).0, 400, "outside its range");
+    assert_eq!(call("PUT", "/1/value/faders_bank", Some(json!({"int32_value": 3}))).0, 403, "read only");
+    assert_eq!(call("PUT", "/1/value/faders_mode", Some(json!({"string_value": "XYZ"}))).0, 400);
     // Multi-set: all or none.
     let bad = json!({"values": [{"fqoid": "faders_3_on", "value": {"int32_value": 0}}, {"fqoid": "faders_mode", "value": {"string_value": "XYZ"}}]});
-    assert_eq!(c("PUT", "/1/values", Some(bad)).0, 400);
-    assert_eq!(f.value("faders/3/on"), json!(true), "nothing set when one is wrong");
+    assert_eq!(call("PUT", "/1/values", Some(bad)).0, 400);
+    assert_eq!(fixture.value("faders/3/on"), json!(true), "nothing set when one is wrong");
     let good = json!({"values": [{"fqoid": "faders_3_on", "value": {"int32_value": 0}}, {"fqoid": "faders_mode", "value": {"string_value": "DCA"}}]});
-    assert_eq!(c("PUT", "/1/values", Some(good)).0, 204);
-    assert_eq!((f.value("faders/3/on"), f.value("faders/mode")), (json!(false), json!("DCA")));
+    assert_eq!(call("PUT", "/1/values", Some(good)).0, 204);
+    assert_eq!((fixture.value("faders/3/on"), fixture.value("faders/mode")), (json!(false), json!("DCA")));
     // Commands.
-    let (s, r) = c("POST", "/1/command/post_faders?respond=true", Some(json!({"string_value": "{\"bank\": 2}"})));
-    assert_eq!((s, &r["response"]["string_value"]), (200, &json!("{\"posted\":\"/api/faders\"}")));
-    assert_eq!(f.posts.lock().unwrap().last().unwrap(), &("/api/faders".to_string(), "{\"bank\": 2}".to_string()));
-    assert_eq!(c("POST", "/1/command/faders_reset?respond=true", None), (200, json!({"response": {"empty_value": {}}})));
-    assert_eq!(c("GET", "/9", None).0, 404);
+    let (status, reply) = call("POST", "/1/command/post_faders?respond=true", Some(json!({"string_value": "{\"bank\": 2}"})));
+    assert_eq!((status, &reply["response"]["string_value"]), (200, &json!("{\"posted\":\"/api/faders\"}")));
+    assert_eq!(fixture.posts.lock().unwrap().last().unwrap(), &("/api/faders".to_string(), "{\"bank\": 2}".to_string()));
+    assert_eq!(call("POST", "/1/command/faders_reset?respond=true", None), (200, json!({"response": {"empty_value": {}}})));
+    assert_eq!(call("GET", "/9", None).0, 404);
 }
 
-/// A web page that is not known reads nothing (no CORS headers) and writes nothing, also with CONTROL on; a program and a
+/// A web page that is not known reads nothing (no CORS (Cross-Origin Resource Sharing) headers) and writes nothing, also with CONTROL on; a program and a
 /// Ward-Beck page do.
 #[test]
 fn a_foreign_page_reads_and_writes_nothing() {
-    let (f, addr) = serve();
-    f.control.store(true, Ordering::Relaxed);
+    let (fixture, address) = serve();
+    fixture.control.store(true, Ordering::Relaxed);
     let ask = |method: &str, path: &str, origin: Option<&str>, body: &str| -> String {
-        let mut s = TcpStream::connect(&addr).unwrap();
-        let o = origin.map(|o| format!("Origin: {o}\r\n")).unwrap_or_default();
-        write!(s, "{method} /st2138-api/v1{path} HTTP/1.1\r\nHost: {addr}\r\n{o}Content-Length: {}\r\n\r\n{body}", body.len()).unwrap();
-        let mut t = String::new();
-        let _ = std::io::Read::read_to_string(&mut s, &mut t);
-        t
+        let mut stream = TcpStream::connect(&address).unwrap();
+        let origin_header = origin.map(|origin| format!("Origin: {origin}\r\n")).unwrap_or_default();
+        write!(stream, "{method} /st2138-api/v1{path} HTTP/1.1\r\nHost: {address}\r\n{origin_header}Content-Length: {}\r\n\r\n{body}", body.len()).unwrap();
+        let mut text = String::new();
+        let _ = std::io::Read::read_to_string(&mut stream, &mut text);
+        text
     };
     let (evil, xtm, off) = (Some("https://evil.example"), Some("https://xtm.wbsps.ca"), r#"{"int32_value": 0}"#);
-    for (m, p) in [("OPTIONS", "/1/value/faders_3_on"), ("GET", "/devices"), ("GET", "/1/stream")] {
-        assert!(!ask(m, p, evil, "").contains("Access-Control"), "{m} {p}");
-        assert!(ask(m, p, xtm, "").contains("Access-Control-Allow-Origin: https://xtm.wbsps.ca\r\n"), "{m} {p}");
+    for (method, path) in [("OPTIONS", "/1/value/faders_3_on"), ("GET", "/devices"), ("GET", "/1/stream")] {
+        assert!(!ask(method, path, evil, "").contains("Access-Control"), "{method} {path}");
+        assert!(ask(method, path, xtm, "").contains("Access-Control-Allow-Origin: https://xtm.wbsps.ca\r\n"), "{method} {path}");
     }
     assert!(ask("PUT", "/1/value/faders_3_on", evil, off).starts_with("HTTP/1.1 403"));
     assert!(ask("POST", "/1/command/faders_reset", evil, "").starts_with("HTTP/1.1 403"));
-    assert_eq!(f.value("faders/3/on"), json!(true));
-    for o in [None, xtm] {
-        assert!(ask("PUT", "/1/value/faders_3_on", o, off).starts_with("HTTP/1.1 204"), "{o:?}");
+    assert_eq!(fixture.value("faders/3/on"), json!(true));
+    for origin in [None, xtm] {
+        assert!(ask("PUT", "/1/value/faders_3_on", origin, off).starts_with("HTTP/1.1 204"), "{origin:?}");
     }
-    assert_eq!(f.value("faders/3/on"), json!(false));
+    assert_eq!(fixture.value("faders/3/on"), json!(false));
 }
 
 #[test]
 fn values_are_pushed() {
-    let (f, addr) = serve();
-    let mut s = TcpStream::connect(&addr).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-    write!(s, "GET /st2138-api/v1/connect HTTP/1.1\r\nHost: {addr}\r\n\r\n").unwrap();
-    let mut r = BufReader::new(s);
+    let (fixture, address) = serve();
+    let mut stream = TcpStream::connect(&address).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    write!(stream, "GET /st2138-api/v1/connect HTTP/1.1\r\nHost: {address}\r\n\r\n").unwrap();
+    let mut reader = BufReader::new(stream);
     let mut line = String::new();
     while line != "\r\n" {
         line.clear();
-        r.read_line(&mut line).unwrap();
+        reader.read_line(&mut line).unwrap();
     }
     std::thread::sleep(Duration::from_millis(400));
-    f.set("timer/a/run", &json!(true)).unwrap();
+    fixture.set("timer/a/run", &json!(true)).unwrap();
     loop {
         line.clear();
-        r.read_line(&mut line).unwrap();
-        if let Some(d) = line.strip_prefix("data: ") {
-            let v: Value = serde_json::from_str(d.trim()).unwrap();
-            assert_eq!(v, json!({"slot": 4, "value": {"oid": "timer_a_run", "value": {"int32_value": 1}}}));
+        reader.read_line(&mut line).unwrap();
+        if let Some(data) = line.strip_prefix("data: ") {
+            let event: Value = serde_json::from_str(data.trim()).unwrap();
+            assert_eq!(event, json!({"slot": 4, "value": {"oid": "timer_a_run", "value": {"int32_value": 1}}}));
             break;
         }
     }
@@ -203,82 +207,83 @@ fn values_are_pushed() {
 
 #[test]
 fn device_stream_is_components() {
-    let (_, addr) = serve();
-    let mut s = TcpStream::connect(&addr).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-    write!(s, "GET /st2138-api/v1/1/stream HTTP/1.1\r\nHost: {addr}\r\n\r\n").unwrap();
+    let (_, address) = serve();
+    let mut stream = TcpStream::connect(&address).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    write!(stream, "GET /st2138-api/v1/1/stream HTTP/1.1\r\nHost: {address}\r\n\r\n").unwrap();
     let mut text = String::new();
-    let _ = std::io::Read::read_to_string(&mut s, &mut text);
-    let events: Vec<Value> = text.lines().filter_map(|l| l.strip_prefix("data: ")).map(|d| serde_json::from_str(d).unwrap()).collect();
+    let _ = std::io::Read::read_to_string(&mut stream, &mut text);
+    let events: Vec<Value> = text.lines().filter_map(|line| line.strip_prefix("data: ")).map(|data| serde_json::from_str(data).unwrap()).collect();
     assert!(events[0]["device"]["slot"] == 1 && events[0]["device"].get("params").is_none());
-    assert!(events.iter().any(|e| e["param"]["oid"] == "product"));
-    assert!(events.iter().any(|e| e["command"]["oid"] == "post_faders"));
+    assert!(events.iter().any(|event| event["param"]["oid"] == "product"));
+    assert!(events.iter().any(|event| event["command"]["oid"] == "post_faders"));
 }
 
 /// Sends raw bytes to a server and gives the whole answer. Why: the tests of bad requests.
-fn raw(addr: &str, req: &[u8]) -> String {
-    let mut s = TcpStream::connect(addr).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-    let _ = s.write_all(req);
+fn raw(address: &str, request: &[u8]) -> String {
+    let mut stream = TcpStream::connect(address).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+    let _ = stream.write_all(request);
     let mut out = Vec::new();
-    let _ = std::io::Read::read_to_end(&mut s, &mut out);
+    let _ = std::io::Read::read_to_end(&mut stream, &mut out);
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// DNS rebinding: a hostile Host reads nothing, with or without an Origin; this machine's address reads (Tap #72).
+/// DNS (Domain Name System) rebinding: a hostile Host reads nothing, with or without an Origin; this machine's address reads (Tap #72).
 #[test]
 fn a_rebound_host_reads_nothing() {
-    let (_, addr) = serve();
-    let port = addr.rsplit(':').next().unwrap();
-    for h in ["rebound.example".to_string(), format!("rebound.example:{port}")] {
-        let a = raw(&addr, format!("GET /st2138-api/v1/1 HTTP/1.1\r\nHost: {h}\r\n\r\n").as_bytes());
-        assert!(a.starts_with("HTTP/1.1 403") && !a.contains("\"slot\""), "{h}: {a}");
+    let (_, address) = serve();
+    let port = address.rsplit(':').next().unwrap();
+    for host in ["rebound.example".to_string(), format!("rebound.example:{port}")] {
+        let answer = raw(&address, format!("GET /st2138-api/v1/1 HTTP/1.1\r\nHost: {host}\r\n\r\n").as_bytes());
+        assert!(answer.starts_with("HTTP/1.1 403") && !answer.contains("\"slot\""), "{host}: {answer}");
     }
-    let a = raw(&addr, format!("GET /st2138-api/v1/1 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n").as_bytes());
-    assert!(a.starts_with("HTTP/1.1 200") && a.contains("\"slot\":1"), "{a}");
-    let a = raw(&addr, b"GET /st2138-api/v1/1 HTTP/1.0\r\n\r\n");
-    assert!(a.starts_with("HTTP/1.1 200"), "no Host (a script): {a}");
+    let answer = raw(&address, format!("GET /st2138-api/v1/1 HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n").as_bytes());
+    assert!(answer.starts_with("HTTP/1.1 200") && answer.contains("\"slot\":1"), "{answer}");
+    let answer = raw(&address, b"GET /st2138-api/v1/1 HTTP/1.0\r\n\r\n");
+    assert!(answer.starts_with("HTTP/1.1 200"), "no Host (a script): {answer}");
 }
 
 /// A split UTF-8 escape is a 404, not a panic; a 1 MiB header line gets 431 or a close (Tap #76).
 #[test]
 fn bad_requests_do_not_hurt() {
-    let (_, addr) = serve();
-    let a = raw(&addr, "GET /%aé HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".as_bytes());
-    assert!(a.starts_with("HTTP/1.1 404"), "{a}");
-    let a = raw(&addr, "GET /st2138-api/v1/1/value/%aé HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".as_bytes());
-    assert!(a.starts_with("HTTP/1.1 404"), "{a}");
+    let (_, address) = serve();
+    let answer = raw(&address, "GET /%aé HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".as_bytes());
+    assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
+    let answer = raw(&address, "GET /st2138-api/v1/1/value/%aé HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".as_bytes());
+    assert!(answer.starts_with("HTTP/1.1 404"), "{answer}");
     let mut big = b"GET /st2138-api/v1/devices HTTP/1.1\r\nX-Big: ".to_vec();
     big.extend(std::iter::repeat_n(b'a', 1 << 20));
-    let a = raw(&addr, &big);
-    assert!(a.is_empty() || a.starts_with("HTTP/1.1 431"), "{a}");
-    let a = raw(&addr, b"GET /st2138-api/v1/devices HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
-    assert!(a.starts_with("HTTP/1.1 200"), "{a}");
+    let answer = raw(&address, &big);
+    assert!(answer.is_empty() || answer.starts_with("HTTP/1.1 431"), "{answer}");
+    let answer = raw(&address, b"GET /st2138-api/v1/devices HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    assert!(answer.starts_with("HTTP/1.1 200"), "{answer}");
 }
 
 /// A port taken at the start serves soon after it is freed (Tap #74).
 #[test]
 fn a_taken_port_serves_when_freed() {
-    let f: &'static Fixture = Box::leak(Box::new(Fixture::new()));
+    let fixture: &'static Fixture = Box::leak(Box::new(Fixture::new()));
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
-    let p = held.local_addr().unwrap().port();
-    let b = crate::listen(p, true, Duration::from_millis(50), f);
-    assert!(!b.serving() && b.port_taken());
+    let port = held.local_addr().unwrap().port();
+    let binding = crate::listen(port, true, Duration::from_millis(50), fixture);
+    assert!(!binding.serving() && binding.port_taken());
     drop(held);
-    let t = std::time::Instant::now();
-    while !b.serving() && t.elapsed() < Duration::from_secs(5) {
+    let started = std::time::Instant::now();
+    while !binding.serving() && started.elapsed() < Duration::from_secs(5) {
         std::thread::sleep(Duration::from_millis(10));
     }
-    assert_eq!(b.served(), Some((p, true)));
-    let a = raw(&format!("127.0.0.1:{p}"), b"GET /st2138-api/v1/devices HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
-    assert!(a.starts_with("HTTP/1.1 200") && a.contains("\"slots\":[1,4]"), "{a}");
+    assert_eq!(binding.served(), Some((port, true)));
+    let answer = raw(&format!("127.0.0.1:{port}"), b"GET /st2138-api/v1/devices HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    assert!(answer.starts_with("HTTP/1.1 200") && answer.contains("\"slots\":[1,4]"), "{answer}");
 }
 
-/// WBS_ST2138_DUMP=<dir>: writes each fixture model there, for SMPTE's own validator (st2138 validate <file>).
+/// WBS_ST2138_DUMP=<folder>: writes each fixture model there, for SMPTE's (Society of Motion Picture and Television
+/// Engineers) own validator (`st2138 validate <file>`).
 #[test]
 fn dump_models() {
-    let Ok(dir) = std::env::var("WBS_ST2138_DUMP") else { return };
-    for d in Fixture::new().devices() {
-        std::fs::write(format!("{dir}/device.{}.json", d.module.name), serde_json::to_string_pretty(&d.json("FULL")).unwrap()).unwrap();
+    let Ok(folder) = std::env::var("WBS_ST2138_DUMP") else { return };
+    for device in Fixture::new().devices() {
+        std::fs::write(format!("{folder}/device.{}.json", device.module.name), serde_json::to_string_pretty(&device.json("FULL")).unwrap()).unwrap();
     }
 }
