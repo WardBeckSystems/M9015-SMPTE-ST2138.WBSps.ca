@@ -50,7 +50,7 @@ Open the XTM at [#discovery-9](https://xtm.wbsps.ca/#discovery-9) and [#discover
 **M9015 ST 2138 Provider**
 
 1. PUSH ADVERTISE until it lights: controllers see it.
-2. PUSH CONTROL to let clients set values.
+2. WATCH CONTROL lit (on by default): clients may set values. PUSH it for read only.
 3. PUSH TEST TOOL to open the test page.
 4. WATCH the screen: LOCAL, SERVED or ANNOUNCED.
 
@@ -296,7 +296,7 @@ node tools/module-test.mjs SMPTE-ST2138.WBSps.ca
   `GET`/`PUT /{slot}/value/{fqoid}`, `PUT /{slot}/values` (multi-set: the provider checks each value, then sets all or
   none), `POST /{slot}/command/{fqoid}?respond=true`, `/{slot}/languages`, and **`/connect`**: push updates as
   server-sent events, one for each parameter value that changes.
-- **CONTROL** is off by default. Until it is on, each write (PUT, command) answers 403. Reads need no token. The four
+- **CONTROL** is on by default (a saved choice wins). While it is off, each write (PUT, command) answers 403. Reads need no token. The four
   access scopes are declared, so that a client can show them.
 - Bonjour announces it as `_st2138._tcp` (TXT `path=/st2138-api/v1`) while the install profile announces. Otherwise
   the Tap serves it on 127.0.0.1 only. ST 2138 names no discovery of its own: this is how Taps find each other.

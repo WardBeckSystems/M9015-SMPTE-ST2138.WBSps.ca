@@ -21,7 +21,7 @@
 //!   GET  /{slot}/languages                 ["en"]
 //!   GET  /connect                          SSE: push updates (a parameter's value changed: {"slot", "value": {oid, value}})
 //!
-//! Writes (PUT, POST) operate only while CONTROL is on (off by default). Until then they answer 403, as for a client
+//! Writes (PUT, POST) operate only while CONTROL is on (on by default). While it is off they answer 403, as for a client
 //! without a write scope. There is no OAuth: each read is open. The access scopes are declared, so that a client can
 //! show them.
 

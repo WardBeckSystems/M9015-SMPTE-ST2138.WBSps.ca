@@ -27,7 +27,7 @@ fn save_path() -> std::path::PathBuf {
     std::env::var("WBS_ST2138_FILE").map(Into::into).unwrap_or_else(|_| wbs_log::log_path().with_file_name("st2138.json"))
 }
 
-/// Gives the state, locked. On the first call, it loads the saved settings (CONTROL off and advertise on by default).
+/// Gives the state, locked. On the first call, it loads the saved settings (CONTROL on and advertise on by default; a saved choice wins).
 ///
 /// Why: each reader and writer of the settings goes through this lock.
 pub(crate) fn state() -> MutexGuard<'static, State> {
@@ -35,7 +35,7 @@ pub(crate) fn state() -> MutexGuard<'static, State> {
     STATE.get_or_init(|| {
         let saved: Value = std::fs::read_to_string(save_path()).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null);
         Mutex::new(State {
-            control: saved["control"].as_bool().unwrap_or(false),
+            control: saved["control"].as_bool().unwrap_or(true),
             advertise: saved["advertise"].as_bool().unwrap_or(true),
             manual: saved["manual"].as_array().map(|list| list.iter().filter_map(|address| address.as_str().map(String::from)).collect()).unwrap_or_default(),
             slots: saved["slots"]

@@ -16,7 +16,7 @@
 //! Transmitter: the ST 2138-A REST API on :9015 (WBS_ST2138_PORT) at /st2138-api/v1. Each Tap module is a device in a
 //! slot of its own (kept in st2138.json). A device has its product structure, a parameter for each parameter that the
 //! module declares in the Tap's registry, a parameter for each GET endpoint, and a command for each POST endpoint and each action.
-//! /connect pushes the value changes. Writes operate only while CONTROL is on (off by default). Bonjour announces it as
+//! /connect pushes the value changes. Writes operate only while CONTROL is on (on by default; a saved choice wins). Bonjour announces it as
 //! `_st2138._tcp` while the install profile announces (ST 2138 names no discovery: this is how Taps find each other).
 //! Else it serves this machine only (127.0.0.1).
 //!
