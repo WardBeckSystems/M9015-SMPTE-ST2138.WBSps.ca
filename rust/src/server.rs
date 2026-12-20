@@ -233,7 +233,7 @@ fn parameter_of(device: &Device, fqoid: &str) -> Option<(String, Value)> {
     let mut parts = fqoid.split('/');
     let top = parts.next()?;
     let rest: Vec<&str> = parts.collect();
-    let descriptor = device.param(top, true)?;
+    let descriptor = device.parameter(top, true)?;
     match rest.as_slice() {
         [] => Some((top.to_string(), descriptor)),
         [field] => Some((field.to_string(), descriptor["params"].get(*field)?.clone())),
@@ -499,7 +499,7 @@ pub fn connection(source: &dyn Source, mut stream: TcpStream) {
                 stream_list(&mut stream, &cors, list);
             }
             ["param-info", "stream"] => {
-                let list = device.param_oids().iter().filter_map(|oid| Some(information(oid, &device.param(oid, false)?))).collect();
+                let list = device.parameter_oids().iter().filter_map(|oid| Some(information(oid, &device.parameter(oid, false)?))).collect();
                 stream_list(&mut stream, &cors, list);
             }
             ["param-info", oid @ .., "stream"] => {

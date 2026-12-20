@@ -155,7 +155,7 @@ Crate [`wbs-st2138`](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps
 | `fn value(addr: &str, slot: u16, oid: &str) -> Result<Value, String>` (`consumer`) | Gets one value now (GET …/value/{oid}). |
 | `const SCOPES: [&str; 4] = ["st2138:mon", "st2138:op", "st2138:cfg", "st2138 …` (`model`) | The four ST 2138-A access scopes. |
 | `const DEFAULT_SCOPE: &str = "st2138:mon"` (`model`) | The default access scope (monitor). |
-| `const SPEC: &str = "v1.2.1-pre-fcd"` (`model`) | The ST 2138-A release that this crate follows (SMPTE/st2138-a VERSION). |
+| `const SPECIFICATION: &str = "v1.2.1-pre-fcd"` (`model`) | The ST 2138-A release that this crate follows (SMPTE/st2138-a VERSION). |
 | `const SDK: &str = "WBS ST 2138 (wbs-st2138)"` (`model`) | The SDK name in the product struct. |
 | `struct Module` (`model`) | One Tap module, as the provider sees it. |
 | `enum Item` (`model`) | What an oid stands for. |
@@ -166,10 +166,10 @@ Crate [`wbs-st2138`](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps
 | `fn prefixes(&self) -> usize` (`model`, `Device`) | Gives the number of endpoints that are prefixes (they need an id, so they are not in the model). |
 | `fn product_value(&self) -> Value` (`model`, `Device`) | Gives the value of the product struct. |
 | `fn constraints() -> Value` (`model`, `Device`) | Gives the shared constraints (device.constraints). |
-| `fn param(&self, oid: &str, with_value: bool) -> Option<Value>` (`model`, `Device`) | Gives a param's descriptor. |
+| `fn parameter(&self, oid: &str, with_value: bool) -> Option<Value>` (`model`, `Device`) | Gives a parameter's descriptor. |
 | `fn command(&self, oid: &str) -> Option<Value>` (`model`, `Device`) | Gives a command's descriptor. |
 | `fn json(&self, detail: &str) -> Value` (`model`, `Device`) | Gives the device model at a detail level (FULL / MINIMAL / SUBSCRIPTIONS / COMMANDS / NONE). |
-| `fn param_oids(&self) -> Vec<String>` (`model`, `Device`) | Gives each top-level param oid, product first. |
+| `fn parameter_oids(&self) -> Vec<String>` (`model`, `Device`) | Gives each top-level parameter oid, product first. |
 | `fn type_of(kind: &Kind) -> &'static str` (`model`) | Gives the Catena type of a parameter kind. |
 | `fn to_catena(kind: &Kind, v: &Value) -> Option<Value>` (`model`) | Gives a Tap value as a Catena value (None: not read yet, or nothing to show). |
 | `fn from_catena(kind: &Kind, v: &Value) -> Result<Value, String>` (`model`) | Gives a Catena value as the Tap takes it, after a check against the type and the constraint. |
@@ -180,11 +180,11 @@ Crate [`wbs-st2138`](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps
 | `fn counts() -> (usize, usize)` (`server`) | Gives (requests answered, push streams open). |
 | `struct Request` (`server`) | One HTTP request, read. |
 | `struct Answer` (`server`) | The answer to one request: a status and an optional JSON body. |
-| `fn detail(h: Option<&String>) -> &'static str` (`server`) | Gives the detail level ("FULL" …) from a Detail-Level header (a name or its number). |
-| `fn value_of(src: &dyn Source, d: &Device, fqoid: &str) -> Result<Value, Answer>` (`server`) | Gives a param's value now: a registry parameter as last read, a GET endpoint read now, or the product's fields. |
-| `fn answer(src: &dyn Source, devs: &[Device], r: &Request) -> Answer` (`server`) | Answers one request (all routes but the streams). |
-| `fn conn(src: &dyn Source, mut s: TcpStream)` (`server`) | Handles one connection: a request, and its answer or its stream. |
-| `fn serve(l: TcpListener, src: &'static dyn Source)` (`server`) | Serves on `l` for the life of the Tap, one thread for each connection. |
+| `fn detail(header: Option<&String>) -> &'static str` (`server`) | Gives the detail level ("FULL" …) from a Detail-Level header (a name or its number). |
+| `fn value_of(source: &dyn Source, device: &Device, fqoid: &str) -> Result<Value, Answer>` (`server`) | Gives a parameter's value now: a registry parameter as last read, a GET endpoint read now, or the product's fields. |
+| `fn answer(source: &dyn Source, devices: &[Device], request: &Request) -> Answer` (`server`) | Answers one request (all routes but the streams). |
+| `fn connection(source: &dyn Source, mut stream: TcpStream)` (`server`) | Handles one connection: a request, and its answer or its stream. |
+| `fn serve(listener: TcpListener, source: &'static dyn Source)` (`server`) | Serves on `listener` for the life of the Tap, one thread for each connection. |
 | `struct TapSource` (`tap`) | The Tap as an ST 2138 source. |
 | `fn devices() -> Vec<Device>` (`tap`) | Gives each device, in its slot. |
 | `const TOOL_HTML: &str = include_str!("../../web/st2138.html")` | The test tool's page (GET /ST2138). |

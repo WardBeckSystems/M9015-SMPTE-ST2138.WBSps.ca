@@ -204,7 +204,7 @@ pub fn status(query: &str) -> Value {
     let (requests, streams) = server::counts();
     json!({
         "transmit": {
-            "port": serving().map(|s| s.0), "serving": serving().is_some(), "port_taken": port_taken(), "local_only": serving().map(|s| s.1), "base": server::BASE, "spec": model::SPEC,
+            "port": serving().map(|s| s.0), "serving": serving().is_some(), "port_taken": port_taken(), "local_only": serving().map(|s| s.1), "base": server::BASE, "spec": model::SPECIFICATION,
             "control": control, "advertise": advertise, "announced": ANNOUNCED.lock().map(|a| a.is_some()).unwrap_or(false),
             "requests": requests, "streams": streams,
             "devices": if serving().is_some() { mine() } else { Vec::new() },

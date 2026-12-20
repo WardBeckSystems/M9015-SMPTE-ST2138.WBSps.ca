@@ -50,7 +50,7 @@ pub(crate) fn announce() {
     let Some(d) = mdns() else { return };
     if want && a.is_none() {
         let name = format!("WBS ST 2138 {}", wbs_sdp::host_name());
-        let props = [("path", server::BASE), ("api", "st2138-a"), ("ver", model::SPEC)];
+        let props = [("path", server::BASE), ("api", "st2138-a"), ("ver", model::SPECIFICATION)];
         if let Ok(info) = mdns_sd::ServiceInfo::new(SERVICE, &name, &wbs_sdp::mdns_host(), wbs_net::host_v4().to_string(), port(), &props[..]) {
             let full = info.get_fullname().to_string();
             if d.register(info).is_ok() {

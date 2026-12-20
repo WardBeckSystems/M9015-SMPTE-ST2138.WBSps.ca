@@ -1,14 +1,15 @@
 // Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
 //! A Tap module as an ST 2138 (Catena) device model. No I/O.
 //!
-//! There is one device for each module, in its own slot. Its params:
+//! There is one device for each module, in its own slot. Its parameters:
 //! - product: STRUCT, read only, minimal set: name, vendor, version, serial_number, st2138_sdk, st2138_sdk_version
 //!   (the six that ST 2138-A requires), all STRING.
-//! - <parameter>: one for each parameter that the module declares in the Tap's registry (wbs_plugin::params). A bool is
-//!   an INT32 with the shared on_off INT_CHOICE. A number is an INT32 (INT_RANGE, whole steps) or a FLOAT32
+//! - <parameter>: one for each parameter that the module declares in the Tap's registry (`wbs_plugin::params`).
+//!   A true / false parameter is an INT32 with the shared on_off INT_CHOICE. A number is an INT32 (INT_RANGE, whole steps) or a FLOAT32
 //!   (FLOAT_RANGE). An enum is a STRING with a strict STRING_CHOICE. Text is a STRING. It is read only when the module
 //!   gives it no POST. client_hints: wbs_path (the registry path), unit, on_air.
-//! - get_<path>: one for each GET endpoint of the module: a read-only STRING, the GET reply as JSON text. It is read
+//! - get_<path>: one for each GET endpoint of the module: a read-only STRING, the GET reply as JSON (JavaScript Object
+//!   Notation) text. It is read
 //!   only when asked, never in the device model (a read of each endpoint is not a description).
 //!
 //! Its commands:
@@ -18,8 +19,9 @@
 //! The oids are the registry paths and the endpoint paths, made into simple oids (^[A-Za-z][A-Za-z0-9_]{0,30}$):
 //! "faders/3/level" → faders_3_level, "/api/faders" → get_faders / post_faders. A long oid is cut, with a hash.
 //!
-//! Why a separate file: the model is one job with no I/O, so that the tests and SMPTE's validator can check it.
-//! Used by server.rs (the routes), tap.rs (the modules), consumer.rs (the tester's checks) and lib.rs (SPEC).
+//! Why a separate file: the model is one job with no I/O, so that the tests and SMPTE's (Society of Motion Picture and
+//! Television Engineers) validator can check it. Used by server.rs (the routes), tap.rs (the modules), consumer.rs (the
+//! tester's checks) and lib.rs (SPECIFICATION).
 
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -27,11 +29,11 @@ use wbs_plugin::params::{Entry, Kind};
 
 /// The four ST 2138-A access scopes. Why: each device declares them, so that a client can show them.
 pub const SCOPES: [&str; 4] = ["st2138:mon", "st2138:op", "st2138:cfg", "st2138:adm"];
-/// The default access scope (monitor). Why: the product struct and the reads use it.
+/// The default access scope (monitor). Why: the product structure and the reads use it.
 pub const DEFAULT_SCOPE: &str = "st2138:mon";
-/// The ST 2138-A release that this crate follows (SMPTE/st2138-a VERSION). Why: the product struct and Bonjour give it.
-pub const SPEC: &str = "v1.2.1-pre-fcd";
-/// The SDK name in the product struct. Why: ST 2138-A requires st2138_sdk.
+/// The ST 2138-A release that this crate follows (SMPTE/st2138-a VERSION). Why: the product structure and Bonjour give it.
+pub const SPECIFICATION: &str = "v1.2.1-pre-fcd";
+/// The SDK (software development kit) name in the product structureure. Why: ST 2138-A requires st2138_sdk.
 pub const SDK: &str = "WBS ST 2138 (wbs-st2138)";
 
 /// One Tap module, as the provider sees it. Why: Device::new makes a device model from it.
@@ -48,9 +50,9 @@ pub struct Module {
 /// What an oid stands for. Why: the server routes a value, a set or a command by its kind.
 #[derive(Clone, Debug)]
 pub enum Item {
-    /// A registry parameter (a param).
+    /// A registry parameter.
     Param(Entry),
-    /// A GET endpoint (a read-only STRING param).
+    /// A GET endpoint (a read-only STRING parameter).
     Get(String),
     /// A POST endpoint (a command).
     Post(String),
@@ -69,36 +71,36 @@ pub struct Device {
     pub by_path: BTreeMap<String, String>,
 }
 
-/// Gives the FNV-1a hash of a text. Why: a cut oid keeps a short hash, so that two long names stay different.
-fn hash(s: &str) -> u32 {
-    // FNV-1a: the same on each build and each machine.
-    s.bytes().fold(0x811c9dc5u32, |h, b| (h ^ b as u32).wrapping_mul(0x01000193))
+/// Gives the FNV-1a (Fowler-Noll-Vo) hash of a text. Why: a cut oid keeps a short hash, so that two long names stay different.
+fn hash(text: &str) -> u32 {
+    // FNV-1a (Fowler-Noll-Vo): the same on each build and each machine.
+    text.bytes().fold(0x811c9dc5u32, |hash, byte| (hash ^ byte as u32).wrapping_mul(0x01000193))
 }
 
-/// Gives a simple oid from any text: letters, digits, underscores, a letter first, max. 31 characters.
+/// Gives a simple oid from any text: letters, digits, underscores, a letter first, at most 31 characters.
 ///
 /// Why: ST 2138-A allows only simple oids, and the Tap's paths have '/' and '-'.
 pub fn simple_oid(text: &str) -> String {
-    let mut s: String = text.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect();
-    while s.contains("__") {
-        s = s.replace("__", "_");
+    let mut oid: String = text.chars().map(|character| if character.is_ascii_alphanumeric() { character } else { '_' }).collect();
+    while oid.contains("__") {
+        oid = oid.replace("__", "_");
     }
-    let mut s = s.trim_matches('_').to_string();
-    if !s.starts_with(|c: char| c.is_ascii_alphabetic()) {
-        s = format!("n{s}");
+    let mut oid = oid.trim_matches('_').to_string();
+    if !oid.starts_with(|character: char| character.is_ascii_alphabetic()) {
+        oid = format!("n{oid}");
     }
-    if s.len() > 31 {
+    if oid.len() > 31 {
         let tail = format!("_{:06x}", hash(text) & 0xffffff);
-        s.truncate(31 - tail.len());
-        s = format!("{}{tail}", s.trim_end_matches('_'));
+        oid.truncate(31 - tail.len());
+        oid = format!("{}{tail}", oid.trim_end_matches('_'));
     }
-    s
+    oid
 }
 
 /// Tells if a text is a simple oid. Why: the tester checks each oid of a model.
-pub fn is_simple_oid(s: &str) -> bool {
-    let b = s.as_bytes();
-    !b.is_empty() && b.len() <= 31 && b[0].is_ascii_alphabetic() && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
+pub fn is_simple_oid(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    !bytes.is_empty() && bytes.len() <= 31 && bytes[0].is_ascii_alphabetic() && bytes.iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
 }
 
 /// Gives the name of an endpoint ("/api/faders/meters" → "faders_meters"), or None for a prefix (it needs an id).
@@ -116,27 +118,27 @@ fn unique(map: &BTreeMap<String, Item>, other: &BTreeMap<String, Item>, want: St
     if !map.contains_key(&want) && !other.contains_key(&want) && want != "product" {
         return want;
     }
-    (2..).map(|n| simple_oid(&format!("{want}_{n}"))).find(|o| !map.contains_key(o) && !other.contains_key(o)).unwrap()
+    (2..).map(|number| simple_oid(&format!("{want}_{number}"))).find(|oid| !map.contains_key(oid) && !other.contains_key(oid)).unwrap()
 }
 
 impl Device {
-    /// Makes the device of a module in a slot: its params, commands and path map.
+    /// Makes the device of a module in a slot: its parameters, commands and path map.
     ///
-    /// Why: tap.rs makes one for each module, each 2 s at most.
+    /// Why: tap.rs makes one for each module, each 2 seconds at most.
     pub fn new(slot: u16, module: Module) -> Device {
         let mut params = BTreeMap::new();
         let mut commands = BTreeMap::new();
         let mut by_path = BTreeMap::new();
-        for e in &module.params {
-            let want = simple_oid(&e.param.path);
-            if e.param.kind == Kind::Action {
+        for entry in &module.params {
+            let want = simple_oid(&entry.param.path);
+            if entry.param.kind == Kind::Action {
                 let oid = unique(&commands, &params, want);
-                by_path.insert(e.param.path.clone(), oid.clone());
-                commands.insert(oid, Item::Action(e.clone()));
+                by_path.insert(entry.param.path.clone(), oid.clone());
+                commands.insert(oid, Item::Action(entry.clone()));
             } else {
                 let oid = unique(&params, &commands, want);
-                by_path.insert(e.param.path.clone(), oid.clone());
-                params.insert(oid, Item::Param(e.clone()));
+                by_path.insert(entry.param.path.clone(), oid.clone());
+                params.insert(oid, Item::Param(entry.clone()));
             }
         }
         for (path, get, post) in &module.endpoints {
@@ -157,25 +159,25 @@ impl Device {
     ///
     /// Why: the status says how many endpoints the model leaves out.
     pub fn prefixes(&self) -> usize {
-        self.module.endpoints.iter().filter(|e| e.0.ends_with('/')).count()
+        self.module.endpoints.iter().filter(|endpoint| endpoint.0.ends_with('/')).count()
     }
 
-    /// Gives the value of the product struct. Why: /value/product and the model both give it.
+    /// Gives the value of the product structure. Why: /value/product and the model both give it.
     pub fn product_value(&self) -> Value {
-        let m = &self.module;
+        let module = &self.module;
         json!({"struct_value": {"fields": {
-            "name": {"string_value": format!("WBS {}", m.name.to_uppercase())},
+            "name": {"string_value": format!("WBS {}", module.name.to_uppercase())},
             "vendor": {"string_value": "Ward-Beck Systems"},
-            "version": {"string_value": m.version},
-            "serial_number": {"string_value": format!("{}-{}", m.host, m.name)},
+            "version": {"string_value": module.version},
+            "serial_number": {"string_value": format!("{}-{}", module.host, module.name)},
             "st2138_sdk": {"string_value": SDK},
-            "st2138_sdk_version": {"string_value": format!("{} ({SPEC})", m.version)},
+            "st2138_sdk_version": {"string_value": format!("{} ({SPECIFICATION})", module.version)},
         }}})
     }
 
-    /// Gives the descriptor of the product struct. Why: ST 2138-A requires it in each model.
+    /// Gives the descriptor of the product structure. Why: ST 2138-A requires it in each model.
     fn product(&self) -> Value {
-        let sub = |en: &str| json!({"type": "STRING", "read_only": true, "name": {"display_strings": {"en": en}}});
+        let sub = |english: &str| json!({"type": "STRING", "read_only": true, "name": {"display_strings": {"en": english}}});
         json!({
             "type": "STRUCT", "read_only": true, "minimal_set": true,
             "name": {"display_strings": {"en": "Product"}},
@@ -187,7 +189,7 @@ impl Device {
         })
     }
 
-    /// Gives the shared constraints (device.constraints). Why: each bool param refers to on_off.
+    /// Gives the shared constraints (device.constraints). Why: each true / false parameter refers to on_off.
     pub fn constraints() -> Value {
         json!({"on_off": {"type": "INT_CHOICE", "int32_choice": {"choices": [
             {"value": 0, "name": {"display_strings": {"en": "Off"}}},
@@ -195,15 +197,15 @@ impl Device {
         ]}}})
     }
 
-    /// Gives a param's descriptor. `with_value` adds its value (a registry parameter's, as last read).
+    /// Gives a parameter's descriptor. `with_value` adds its value (a registry parameter's, as last read).
     ///
-    /// Why: /param, /param-info and the model use it.
-    pub fn param(&self, oid: &str, with_value: bool) -> Option<Value> {
+    /// Why: `/param`, `/param-info` and the model use it.
+    pub fn parameter(&self, oid: &str, with_value: bool) -> Option<Value> {
         if oid == "product" {
             return Some(self.product());
         }
         match self.params.get(oid)? {
-            Item::Param(e) => Some(param_descriptor(e, with_value)),
+            Item::Param(entry) => Some(parameter_descriptor(entry, with_value)),
             Item::Get(path) => Some(json!({
                 "type": "STRING", "read_only": true, "stateless": true, "access_scope": "st2138:op",
                 "name": {"display_strings": {"en": format!("GET {path}")}},
@@ -214,7 +216,7 @@ impl Device {
         }
     }
 
-    /// Gives a command's descriptor. Why: the model and /param of a command use it.
+    /// Gives a command's descriptor. Why: the model and `/param` of a command use it.
     pub fn command(&self, oid: &str) -> Option<Value> {
         match self.commands.get(oid)? {
             Item::Post(path) => Some(json!({
@@ -223,10 +225,10 @@ impl Device {
                 "help": {"display_strings": {"en": "A JSON body to this path of the Tap; responds with what it answered"}},
                 "client_hints": {"wbs_path": path, "wbs_method": "POST"},
             })),
-            Item::Action(e) => Some(json!({
+            Item::Action(entry) => Some(json!({
                 "type": "EMPTY", "response": false, "access_scope": "st2138:op",
-                "name": {"display_strings": {"en": e.param.label}},
-                "client_hints": hints(e),
+                "name": {"display_strings": {"en": entry.param.label}},
+                "client_hints": hints(entry),
             })),
             _ => None,
         }
@@ -236,52 +238,52 @@ impl Device {
     ///
     /// Why: GET /{slot} answers with it, by the Detail-Level header.
     pub fn json(&self, detail: &str) -> Value {
-        let mut d = Map::new();
-        d.insert("slot".into(), json!(self.slot));
-        d.insert("detail_level".into(), json!(detail));
-        d.insert("multi_set_enabled".into(), json!(true));
-        d.insert("subscriptions".into(), json!(false));
-        d.insert("access_scopes".into(), json!(SCOPES));
-        d.insert("default_scope".into(), json!(DEFAULT_SCOPE));
-        d.insert("constraints".into(), Device::constraints());
+        let mut model = Map::new();
+        model.insert("slot".into(), json!(self.slot));
+        model.insert("detail_level".into(), json!(detail));
+        model.insert("multi_set_enabled".into(), json!(true));
+        model.insert("subscriptions".into(), json!(false));
+        model.insert("access_scopes".into(), json!(SCOPES));
+        model.insert("default_scope".into(), json!(DEFAULT_SCOPE));
+        model.insert("constraints".into(), Device::constraints());
         if matches!(detail, "FULL" | "MINIMAL" | "SUBSCRIPTIONS") {
-            let mut p = Map::new();
-            p.insert("product".into(), self.product());
+            let mut params = Map::new();
+            params.insert("product".into(), self.product());
             if detail == "FULL" {
                 for oid in self.params.keys() {
-                    if let Some(v) = self.param(oid, true) {
-                        p.insert(oid.clone(), v);
+                    if let Some(descriptor) = self.parameter(oid, true) {
+                        params.insert(oid.clone(), descriptor);
                     }
                 }
             }
-            d.insert("params".into(), Value::Object(p));
+            model.insert("params".into(), Value::Object(params));
         }
         if matches!(detail, "FULL" | "COMMANDS") && !self.commands.is_empty() {
-            let c: Map<String, Value> = self.commands.keys().filter_map(|o| Some((o.clone(), self.command(o)?))).collect();
-            d.insert("commands".into(), Value::Object(c));
+            let commands: Map<String, Value> = self.commands.keys().filter_map(|oid| Some((oid.clone(), self.command(oid)?))).collect();
+            model.insert("commands".into(), Value::Object(commands));
         }
-        Value::Object(d)
+        Value::Object(model)
     }
 
-    /// Gives each top-level param oid, product first. Why: the tester and /param-info walk the params in order.
-    pub fn param_oids(&self) -> Vec<String> {
+    /// Gives each top-level parameter oid, product first. Why: the tester and `/param-info` walk the parameters in order.
+    pub fn parameter_oids(&self) -> Vec<String> {
         std::iter::once("product".to_string()).chain(self.params.keys().cloned()).collect()
     }
 }
 
 /// Gives the client_hints of a parameter: wbs_path, unit, on_air. Why: a client can show the Tap's own path and unit.
-fn hints(e: &Entry) -> Value {
-    let mut h = Map::new();
-    h.insert("wbs_path".into(), json!(e.param.path));
-    if let Kind::Number { unit, .. } = &e.param.kind {
+fn hints(entry: &Entry) -> Value {
+    let mut hints = Map::new();
+    hints.insert("wbs_path".into(), json!(entry.param.path));
+    if let Kind::Number { unit, .. } = &entry.param.kind {
         if !unit.is_empty() {
-            h.insert("unit".into(), json!(unit));
+            hints.insert("unit".into(), json!(unit));
         }
     }
-    if e.param.on_air {
-        h.insert("on_air".into(), json!("true"));
+    if entry.param.on_air {
+        hints.insert("on_air".into(), json!("true"));
     }
-    Value::Object(h)
+    Value::Object(hints)
 }
 
 /// Tells if a number fits an INT32: whole steps and whole bounds in range. Why: an INT32 is better than a FLOAT32 there.
@@ -303,78 +305,78 @@ pub fn type_of(kind: &Kind) -> &'static str {
     }
 }
 
-/// Gives the number as an f32 would hold it. Why: a FLOAT32 range must not change when a client reads it.
-fn f32ok(n: f64) -> f64 {
-    n.clamp(-3.4028234663852886e38, 3.4028234663852886e38)
+/// Gives the number as an `f32` would hold it. Why: a FLOAT32 range must not change when a client reads it.
+fn float32_fit(number: f64) -> f64 {
+    number.clamp(-3.4028234663852886e38, 3.4028234663852886e38)
 }
 
 /// Gives the descriptor of a registry parameter: type, access, constraint, hints and, if asked, its value.
 ///
-/// Why: Device::param builds the params from it.
-fn param_descriptor(e: &Entry, with_value: bool) -> Value {
-    let p = &e.param;
-    let mut d = Map::new();
-    d.insert("type".into(), json!(type_of(&p.kind)));
-    d.insert("name".into(), json!({"display_strings": {"en": p.label}}));
-    match &p.kind {
+/// Why: Device::parameter builds the parameters from it.
+fn parameter_descriptor(entry: &Entry, with_value: bool) -> Value {
+    let parameter = &entry.param;
+    let mut descriptor = Map::new();
+    descriptor.insert("type".into(), json!(type_of(&parameter.kind)));
+    descriptor.insert("name".into(), json!({"display_strings": {"en": parameter.label}}));
+    match &parameter.kind {
         Kind::Bool => {
-            d.insert("constraint".into(), json!({"ref_oid": "on_off"}));
+            descriptor.insert("constraint".into(), json!({"ref_oid": "on_off"}));
         }
-        Kind::Number { min, max, step, .. } if whole(&p.kind) => {
-            let mut r = json!({"min_value": *min as i32, "max_value": *max as i32});
+        Kind::Number { min, max, step, .. } if whole(&parameter.kind) => {
+            let mut range = json!({"min_value": *min as i32, "max_value": *max as i32});
             if *step >= 1.0 {
-                r["step"] = json!(step.round() as i32);
+                range["step"] = json!(step.round() as i32);
             }
-            d.insert("constraint".into(), json!({"type": "INT_RANGE", "int32_range": r}));
+            descriptor.insert("constraint".into(), json!({"type": "INT_RANGE", "int32_range": range}));
         }
         Kind::Number { min, max, step, .. } => {
-            let mut r = json!({"min_value": f32ok(*min), "max_value": f32ok(*max)});
+            let mut range = json!({"min_value": float32_fit(*min), "max_value": float32_fit(*max)});
             if *step > 0.0 {
-                r["step"] = json!(step);
+                range["step"] = json!(step);
             }
-            d.insert("constraint".into(), json!({"type": "FLOAT_RANGE", "float_range": r}));
-            d.insert("precision".into(), json!(if *step > 0.0 { (-step.log10()).ceil().clamp(0.0, 6.0) as i64 } else { 2 }));
+            descriptor.insert("constraint".into(), json!({"type": "FLOAT_RANGE", "float_range": range}));
+            descriptor.insert("precision".into(), json!(if *step > 0.0 { (-step.log10()).ceil().clamp(0.0, 6.0) as i64 } else { 2 }));
         }
-        Kind::Enum(opts) => {
-            d.insert("constraint".into(), json!({"type": "STRING_CHOICE", "string_choice": {"choices": opts, "strict": true}}));
+        Kind::Enum(options) => {
+            descriptor.insert("constraint".into(), json!({"type": "STRING_CHOICE", "string_choice": {"choices": options, "strict": true}}));
         }
         _ => {}
     }
-    if p.set.is_none() {
-        d.insert("read_only".into(), json!(true));
+    if parameter.set.is_none() {
+        descriptor.insert("read_only".into(), json!(true));
     } else {
-        d.insert("access_scope".into(), json!("st2138:op"));
+        descriptor.insert("access_scope".into(), json!("st2138:op"));
     }
-    d.insert("client_hints".into(), hints(e));
+    descriptor.insert("client_hints".into(), hints(entry));
     if with_value {
-        if let Some(v) = to_catena(&p.kind, &e.value) {
-            d.insert("value".into(), v);
+        if let Some(value) = to_catena(&parameter.kind, &entry.value) {
+            descriptor.insert("value".into(), value);
         }
     }
-    Value::Object(d)
+    Value::Object(descriptor)
 }
 
 /// Gives a Tap value as a Catena value (None: not read yet, or nothing to show).
 ///
 /// Why: /value, the model and the /connect push give Catena values.
-pub fn to_catena(kind: &Kind, v: &Value) -> Option<Value> {
-    if v.is_null() {
+pub fn to_catena(kind: &Kind, value: &Value) -> Option<Value> {
+    if value.is_null() {
         return None;
     }
     Some(match kind {
-        Kind::Bool => json!({"int32_value": wbs_pyshim::truthy(v) as i32}),
+        Kind::Bool => json!({"int32_value": wbs_pyshim::truthy(value) as i32}),
         Kind::Number { min, max, .. } => {
-            let n = v.as_f64().or_else(|| v.as_bool().map(|b| b as u8 as f64))?;
-            if !n.is_finite() {
+            let number = value.as_f64().or_else(|| value.as_bool().map(|flag| flag as u8 as f64))?;
+            if !number.is_finite() {
                 return None;
             }
             if whole(kind) {
-                json!({"int32_value": n.round().clamp(*min, *max) as i32})
+                json!({"int32_value": number.round().clamp(*min, *max) as i32})
             } else {
-                json!({"float32_value": f32ok(n)})
+                json!({"float32_value": float32_fit(number)})
             }
         }
-        Kind::Enum(_) | Kind::Text => json!({"string_value": v.as_str().map(String::from).unwrap_or_else(|| v.to_string())}),
+        Kind::Enum(_) | Kind::Text => json!({"string_value": value.as_str().map(String::from).unwrap_or_else(|| value.to_string())}),
         Kind::Action => return None,
     })
 }
@@ -382,44 +384,45 @@ pub fn to_catena(kind: &Kind, v: &Value) -> Option<Value> {
 /// Gives a Catena value as the Tap takes it, after a check against the type and the constraint.
 ///
 /// Why: a PUT must not give a parameter a value that it cannot take.
-pub fn from_catena(kind: &Kind, v: &Value) -> Result<Value, String> {
-    let o = v.as_object().filter(|o| o.len() == 1).ok_or("a value is one of int32_value, float32_value, string_value …")?;
-    let (k, x) = o.iter().next().unwrap();
-    let num = || x.as_f64().filter(|n| n.is_finite());
+pub fn from_catena(kind: &Kind, value: &Value) -> Result<Value, String> {
+    let object = value.as_object().filter(|object| object.len() == 1).ok_or("a value is one of int32_value, float32_value, string_value …")?;
+    let (key, field) = object.iter().next().unwrap();
+    let finite_number = || field.as_f64().filter(|number| number.is_finite());
     match kind {
-        Kind::Bool => match (k.as_str(), x.as_i64()) {
-            ("int32_value", Some(n @ (0 | 1))) => Ok(json!(n == 1)),
+        Kind::Bool => match (key.as_str(), field.as_i64()) {
+            ("int32_value", Some(flag @ (0 | 1))) => Ok(json!(flag == 1)),
             ("int32_value", _) => Err("on_off: 0 or 1".into()),
             _ => Err("INT32 wanted (int32_value)".into()),
         },
         Kind::Number { min, max, .. } => {
-            let n = match (k.as_str(), whole(kind)) {
-                ("int32_value", true) => x.as_i64().map(|n| n as f64).ok_or("int32_value: a whole number")?,
-                ("float32_value", false) => num().ok_or("float32_value: a number")?,
+            let number = match (key.as_str(), whole(kind)) {
+                ("int32_value", true) => field.as_i64().map(|whole_number| whole_number as f64).ok_or("int32_value: a whole number")?,
+                ("float32_value", false) => finite_number().ok_or("float32_value: a number")?,
                 (_, true) => return Err("INT32 wanted (int32_value)".into()),
                 (_, false) => return Err("FLOAT32 wanted (float32_value)".into()),
             };
-            if n < *min || n > *max {
+            if number < *min || number > *max {
                 return Err(format!("out of range {min} … {max}"));
             }
-            Ok(json!(n))
+            Ok(json!(number))
         }
-        Kind::Enum(opts) => {
-            let s = x.as_str().filter(|_| k == "string_value").ok_or("STRING wanted (string_value)")?;
-            if !opts.iter().any(|o| o == s) {
-                return Err(format!("one of {}", opts.join(", ")));
+        Kind::Enum(options) => {
+            let text = field.as_str().filter(|_| key == "string_value").ok_or("STRING wanted (string_value)")?;
+            if !options.iter().any(|option| option == text) {
+                return Err(format!("one of {}", options.join(", ")));
             }
-            Ok(json!(s))
+            Ok(json!(text))
         }
-        Kind::Text => Ok(json!(x.as_str().filter(|_| k == "string_value").ok_or("STRING wanted (string_value)")?)),
+        Kind::Text => Ok(json!(field.as_str().filter(|_| key == "string_value").ok_or("STRING wanted (string_value)")?)),
         Kind::Action => Ok(Value::Null),
     }
 }
 
-/// Gives the type of a Catena value ("int32_value" → INT32 …). Why: the tester checks each value against its param's type.
-pub fn value_type(v: &Value) -> Option<&'static str> {
-    let k = v.as_object().filter(|o| o.len() == 1)?.keys().next()?.as_str();
-    Some(match k {
+/// Gives the type of a Catena value ("int32_value" → INT32 …). Why: the tester checks each value against its parameter's
+/// type.
+pub fn value_type(value: &Value) -> Option<&'static str> {
+    let key = value.as_object().filter(|object| object.len() == 1)?.keys().next()?.as_str();
+    Some(match key {
         "undefined_value" => "UNDEFINED",
         "empty_value" => "EMPTY",
         "int32_value" => "INT32",
@@ -442,8 +445,8 @@ mod tests {
     use super::*;
     use wbs_plugin::params::Param;
 
-    fn entry(p: Param, v: Value) -> Entry {
-        Entry { param: p, value: v, rev: 1 }
+    fn entry(parameter: Param, value: Value) -> Entry {
+        Entry { param: parameter, value, rev: 1 }
     }
 
     fn module() -> Module {
@@ -473,50 +476,50 @@ mod tests {
 
     #[test]
     fn device_model() {
-        let d = Device::new(3, module());
-        let m = d.json("FULL");
-        assert_eq!(m["slot"], 3);
-        assert_eq!(m["default_scope"], "st2138:mon");
-        let p = &m["params"];
-        assert_eq!(p["product"]["type"], "STRUCT");
-        assert_eq!(p["product"]["read_only"], true);
-        for k in ["name", "vendor", "version", "serial_number", "st2138_sdk", "st2138_sdk_version"] {
-            assert_eq!(p["product"]["params"][k]["type"], "STRING");
-            assert!(p["product"]["value"]["struct_value"]["fields"][k]["string_value"].is_string());
+        let device = Device::new(3, module());
+        let model = device.json("FULL");
+        assert_eq!(model["slot"], 3);
+        assert_eq!(model["default_scope"], "st2138:mon");
+        let params = &model["params"];
+        assert_eq!(params["product"]["type"], "STRUCT");
+        assert_eq!(params["product"]["read_only"], true);
+        for field in ["name", "vendor", "version", "serial_number", "st2138_sdk", "st2138_sdk_version"] {
+            assert_eq!(params["product"]["params"][field]["type"], "STRING");
+            assert!(params["product"]["value"]["struct_value"]["fields"][field]["string_value"].is_string());
         }
-        assert_eq!(p["faders_3_level"]["type"], "FLOAT32");
-        assert_eq!(p["faders_3_level"]["value"], json!({"float32_value": -6.5}));
-        assert_eq!(p["faders_3_level"]["constraint"]["float_range"]["min_value"], -90.0);
-        assert_eq!(p["faders_3_on"]["value"], json!({"int32_value": 1}));
-        assert_eq!(p["faders_3_on"]["constraint"]["ref_oid"], "on_off");
-        assert_eq!(p["faders_bank"]["type"], "INT32");
-        assert_eq!(p["faders_bank"]["read_only"], true);
-        assert_eq!(p["faders_mode"]["constraint"]["string_choice"]["choices"], json!(["VCA", "DCA"]));
-        assert_eq!(p["get_faders_meters"]["read_only"], true);
-        assert!(p["get_faders_meters"].get("value").is_none());
-        let c = &m["commands"];
-        assert_eq!(c["post_faders"]["response"], true);
-        assert_eq!(c["faders_reset"]["type"], "EMPTY");
-        assert!(c.get("post_faders_ch").is_none(), "a prefix needs an id");
-        assert_eq!(d.prefixes(), 1);
-        assert!(d.json("MINIMAL")["params"].as_object().unwrap().len() == 1);
-        assert!(d.json("NONE").get("params").is_none());
-        assert!(d.json("COMMANDS").get("params").is_none() && d.json("COMMANDS").get("commands").is_some());
-        for k in p.as_object().unwrap().keys().chain(c.as_object().unwrap().keys()) {
-            assert!(is_simple_oid(k), "{k}");
+        assert_eq!(params["faders_3_level"]["type"], "FLOAT32");
+        assert_eq!(params["faders_3_level"]["value"], json!({"float32_value": -6.5}));
+        assert_eq!(params["faders_3_level"]["constraint"]["float_range"]["min_value"], -90.0);
+        assert_eq!(params["faders_3_on"]["value"], json!({"int32_value": 1}));
+        assert_eq!(params["faders_3_on"]["constraint"]["ref_oid"], "on_off");
+        assert_eq!(params["faders_bank"]["type"], "INT32");
+        assert_eq!(params["faders_bank"]["read_only"], true);
+        assert_eq!(params["faders_mode"]["constraint"]["string_choice"]["choices"], json!(["VCA", "DCA"]));
+        assert_eq!(params["get_faders_meters"]["read_only"], true);
+        assert!(params["get_faders_meters"].get("value").is_none());
+        let commands = &model["commands"];
+        assert_eq!(commands["post_faders"]["response"], true);
+        assert_eq!(commands["faders_reset"]["type"], "EMPTY");
+        assert!(commands.get("post_faders_ch").is_none(), "a prefix needs an id");
+        assert_eq!(device.prefixes(), 1);
+        assert!(device.json("MINIMAL")["params"].as_object().unwrap().len() == 1);
+        assert!(device.json("NONE").get("params").is_none());
+        assert!(device.json("COMMANDS").get("params").is_none() && device.json("COMMANDS").get("commands").is_some());
+        for oid in params.as_object().unwrap().keys().chain(commands.as_object().unwrap().keys()) {
+            assert!(is_simple_oid(oid), "{oid}");
         }
     }
 
     #[test]
     fn values_both_ways() {
-        let num = Kind::Number { min: -90.0, max: 10.0, unit: "dB", step: 0.5 };
-        assert_eq!(from_catena(&num, &json!({"float32_value": -3.0})), Ok(json!(-3.0)));
-        assert!(from_catena(&num, &json!({"float32_value": 30.0})).is_err());
-        assert!(from_catena(&num, &json!({"int32_value": 3})).is_err());
+        let number = Kind::Number { min: -90.0, max: 10.0, unit: "dB", step: 0.5 };
+        assert_eq!(from_catena(&number, &json!({"float32_value": -3.0})), Ok(json!(-3.0)));
+        assert!(from_catena(&number, &json!({"float32_value": 30.0})).is_err());
+        assert!(from_catena(&number, &json!({"int32_value": 3})).is_err());
         assert_eq!(from_catena(&Kind::Bool, &json!({"int32_value": 1})), Ok(json!(true)));
         assert!(from_catena(&Kind::Bool, &json!({"int32_value": 2})).is_err());
-        let e = Kind::Enum(vec!["A".into(), "B".into()]);
-        assert!(from_catena(&e, &json!({"string_value": "C"})).is_err());
+        let choices = Kind::Enum(vec!["A".into(), "B".into()]);
+        assert!(from_catena(&choices, &json!({"string_value": "C"})).is_err());
         assert_eq!(to_catena(&Kind::Text, &json!(5)), Some(json!({"string_value": "5"})));
         assert_eq!(value_type(&json!({"string_value": "x"})), Some("STRING"));
     }
