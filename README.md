@@ -145,14 +145,14 @@ Crate [`wbs-st2138`](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps
 
 | Public item | What it does |
 |---|---|
-| `fn base_of(addr: &str) -> String` (`consumer`) | Gives the API's base URL (http://host:port/st2138-api/v1) of "host:port" or a URL. |
+| `fn base_of(address: &str) -> String` (`consumer`) | Gives the API's base URL (http://host:port/st2138-api/v1) of "host:port" or a URL. |
 | `fn call(method: &str, url: &str, body: Option<&Value>) -> Result<(u16, Value), String>` (`consumer`) | Sends a request and gives (status, JSON or null). |
-| `fn want(addr: &str, slot: Option<u16>)` (`consumer`) | Opens this provider (and slot) for the face, and starts the reader thread on the first call. |
+| `fn want(address: &str, slot: Option<u16>)` (`consumer`) | Opens this provider (and slot) for the face, and starts the reader thread on the first call. |
 | `fn status(open: Option<&str>) -> Value` (`consumer`) | Gives the open provider, as the face shows it. |
 | `fn facts() -> (bool, usize)` (`consumer`) | Gives (open now, params known). |
-| `fn set(addr: &str, slot: u16, oid: &str, value: &Value) -> Result<Value, String>` (`consumer`) | Sets a value on a provider (PUT …/value/{oid}). |
-| `fn command(addr: &str, slot: u16, oid: &str, value: Option<&Value>) -> Result<Value, String>` (`consumer`) | Runs a command on a provider (POST …/command/{oid}?respond=true). |
-| `fn value(addr: &str, slot: u16, oid: &str) -> Result<Value, String>` (`consumer`) | Gets one value now (GET …/value/{oid}). |
+| `fn set(address: &str, slot: u16, oid: &str, value: &Value) -> Result<Value, String>` (`consumer`) | Sets a value on a provider (PUT …/value/{oid}). |
+| `fn command(address: &str, slot: u16, oid: &str, value: Option<&Value>) -> Result<Value, String>` (`consumer`) | Runs a command on a provider (POST …/command/{oid}?respond=true). |
+| `fn value(address: &str, slot: u16, oid: &str) -> Result<Value, String>` (`consumer`) | Gets one value now (GET …/value/{oid}). |
 | `const SCOPES: [&str; 4] = ["st2138:mon", "st2138:op", "st2138:cfg", "st2138 …` (`model`) | The four ST 2138-A access scopes. |
 | `const DEFAULT_SCOPE: &str = "st2138:mon"` (`model`) | The default access scope (monitor). |
 | `const SPECIFICATION: &str = "v1.2.1-pre-fcd"` (`model`) | The ST 2138-A release that this crate follows (SMPTE/st2138-a VERSION). |

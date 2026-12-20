@@ -23,14 +23,14 @@ impl Plugin for St2138 {
         crate::start();
     }
     fn get(&self, path: &str, query: &str) -> Option<RouteResult> {
-        // The test tool's page, the same as the CBC test set's page (/CBC).
+        // The test tool's page, the same as the CBC (Canadian Broadcasting Corporation) test set's page (/CBC).
         if matches!(path.trim_end_matches('/'), "/ST2138" | "/st2138") {
             return Some(Ok(wbs_plugin::Reply::Html(crate::TOOL_HTML)));
         }
         (path == "/api/st2138").then(|| Ok(json_reply(&crate::status(query))))
     }
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
-        (path == "/api/st2138").then(|| loads_obj(body).and_then(|d| crate::control(&d)).map(|v| json_reply(&v)))
+        (path == "/api/st2138").then(|| loads_obj(body).and_then(|body| crate::control(&body)).map(|reply| json_reply(&reply)))
     }
 }
 
