@@ -50,7 +50,7 @@ Open the XTM at [#discovery-9](https://xtm.wbsps.ca/#discovery-9) and [#discover
 **M9015 ST 2138 Provider**
 
 1. PUSH ADVERTISE until it lights: controllers see it.
-2. WATCH CONTROL lit (on by default): clients may set values. PUSH it for read only.
+2. WATCH CONTROL: lit lets clients set.
 3. PUSH TEST TOOL to open the test page.
 4. WATCH the screen: LOCAL, SERVED or ANNOUNCED.
 
@@ -141,41 +141,41 @@ The Tap answers on `http://localhost:8467`. The answers below are from a Tap wit
 Crate [`wbs-st2138`](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps.ca/tree/main/rust/src)
 
 <details>
-<summary>51 public items</summary>
+<summary>52 public items</summary>
 
 | Public item | What it does |
 |---|---|
-| `fn base_of(address: &str) -> String` (`consumer`) | Gives the API's base URL (http://host:port/st2138-api/v1) of "host:port" or a URL. |
-| `fn call(method: &str, url: &str, body: Option<&Value>) -> Result<(u16, Value), String>` (`consumer`) | Sends a request and gives (status, JSON or null). |
+| `fn base_of(address: &str) -> String` (`consumer`) | Gives the API's base URL (Uniform Resource Locator, http://host:port/st2138-api/v1) of "host:port" or a URL. |
+| `fn call(method: &str, url: &str, body: Option<&Value>) -> Result<(u16, Value), String>` (`consumer`) | Sends a request and gives (status, JSON (JavaScript Object Notation) or null). |
 | `fn want(address: &str, slot: Option<u16>)` (`consumer`) | Opens this provider (and slot) for the face, and starts the reader thread on the first call. |
 | `fn status(open: Option<&str>) -> Value` (`consumer`) | Gives the open provider, as the face shows it. |
-| `fn facts() -> (bool, usize)` (`consumer`) | Gives (open now, params known). |
+| `fn facts() -> (bool, usize)` (`consumer`) | Gives (open now, parameters known). |
 | `fn set(address: &str, slot: u16, oid: &str, value: &Value) -> Result<Value, String>` (`consumer`) | Sets a value on a provider (PUT …/value/{oid}). |
 | `fn command(address: &str, slot: u16, oid: &str, value: Option<&Value>) -> Result<Value, String>` (`consumer`) | Runs a command on a provider (POST …/command/{oid}?respond=true). |
 | `fn value(address: &str, slot: u16, oid: &str) -> Result<Value, String>` (`consumer`) | Gets one value now (GET …/value/{oid}). |
 | `const SCOPES: [&str; 4] = ["st2138:mon", "st2138:op", "st2138:cfg", "st2138 …` (`model`) | The four ST 2138-A access scopes. |
 | `const DEFAULT_SCOPE: &str = "st2138:mon"` (`model`) | The default access scope (monitor). |
 | `const SPECIFICATION: &str = "v1.2.1-pre-fcd"` (`model`) | The ST 2138-A release that this crate follows (SMPTE/st2138-a VERSION). |
-| `const SDK: &str = "WBS ST 2138 (wbs-st2138)"` (`model`) | The SDK name in the product struct. |
+| `const SDK: &str = "WBS ST 2138 (wbs-st2138)"` (`model`) | The SDK (software development kit) name in the product structureure. |
 | `struct Module` (`model`) | One Tap module, as the provider sees it. |
 | `enum Item` (`model`) | What an oid stands for. |
 | `struct Device` (`model`) | The device of one slot: its oids. |
-| `fn simple_oid(text: &str) -> String` (`model`) | Gives a simple oid from any text: letters, digits, underscores, a letter first, max. 31 characters. |
-| `fn is_simple_oid(s: &str) -> bool` (`model`) | Tells if a text is a simple oid. |
-| `fn new(slot: u16, module: Module) -> Device` (`model`, `Device`) | Makes the device of a module in a slot: its params, commands and path map. |
+| `fn simple_oid(text: &str) -> String` (`model`) | Gives a simple oid from any text: letters, digits, underscores, a letter first, at most 31 characters. |
+| `fn is_simple_oid(text: &str) -> bool` (`model`) | Tells if a text is a simple oid. |
+| `fn new(slot: u16, module: Module) -> Device` (`model`, `Device`) | Makes the device of a module in a slot: its parameters, commands and path map. |
 | `fn prefixes(&self) -> usize` (`model`, `Device`) | Gives the number of endpoints that are prefixes (they need an id, so they are not in the model). |
-| `fn product_value(&self) -> Value` (`model`, `Device`) | Gives the value of the product struct. |
+| `fn product_value(&self) -> Value` (`model`, `Device`) | Gives the value of the product structure. |
 | `fn constraints() -> Value` (`model`, `Device`) | Gives the shared constraints (device.constraints). |
 | `fn parameter(&self, oid: &str, with_value: bool) -> Option<Value>` (`model`, `Device`) | Gives a parameter's descriptor. |
 | `fn command(&self, oid: &str) -> Option<Value>` (`model`, `Device`) | Gives a command's descriptor. |
 | `fn json(&self, detail: &str) -> Value` (`model`, `Device`) | Gives the device model at a detail level (FULL / MINIMAL / SUBSCRIPTIONS / COMMANDS / NONE). |
 | `fn parameter_oids(&self) -> Vec<String>` (`model`, `Device`) | Gives each top-level parameter oid, product first. |
 | `fn type_of(kind: &Kind) -> &'static str` (`model`) | Gives the Catena type of a parameter kind. |
-| `fn to_catena(kind: &Kind, v: &Value) -> Option<Value>` (`model`) | Gives a Tap value as a Catena value (None: not read yet, or nothing to show). |
-| `fn from_catena(kind: &Kind, v: &Value) -> Result<Value, String>` (`model`) | Gives a Catena value as the Tap takes it, after a check against the type and the constraint. |
-| `fn value_type(v: &Value) -> Option<&'static str>` (`model`) | Gives the type of a Catena value ("int32_value" → INT32 …). |
+| `fn to_catena(kind: &Kind, value: &Value) -> Option<Value>` (`model`) | Gives a Tap value as a Catena value (None: not read yet, or nothing to show). |
+| `fn from_catena(kind: &Kind, value: &Value) -> Result<Value, String>` (`model`) | Gives a Catena value as the Tap takes it, after a check against the type and the constraint. |
+| `fn value_type(value: &Value) -> Option<&'static str>` (`model`) | Gives the type of a Catena value ("int32_value" → INT32 …). |
 | `fn plug()` (`plugin`) | Registers the ST 2138 plugin. |
-| `const BASE: &str = "/st2138-api/v1"` (`server`) | The base path of the API. |
+| `const BASE: &str = "/st2138-api/v1"` (`server`) | The base path of the API (Application Programming Interface). |
 | `trait Source: Send + Sync` (`server`) | What the provider serves: the Tap (tap.rs), or a fixture in the tests. |
 | `fn counts() -> (usize, usize)` (`server`) | Gives (requests answered, push streams open). |
 | `struct Request` (`server`) | One HTTP request, read. |
@@ -192,6 +192,7 @@ Crate [`wbs-st2138`](https://github.com/WardBeckSystems/M9015-SMPTE-ST2138.WBSps
 | `fn port() -> u16` | Gives the provider's port: WBS_ST2138_PORT, else 9015. |
 | `fn quiet() -> bool` | Tells if the provider must announce nothing and serve this machine only: the install profile announces nothing, or a dry run (WBS_ST2138_LIVE=1 announces in all cases). |
 | `fn serving() -> Option<(u16, bool)>` | Gives (port, this machine only) while the provider serves. |
+| `fn port_taken() -> bool` | True while the port is taken by another program. |
 | `fn start()` | Starts the provider on its port (127.0.0.1 only when quiet), announces it and starts the Bonjour browse. |
 | `fn devices() -> Vec<wbs_plugin::Device>` | Gives the plugin's devices for GET /api/plugins: the provider and the consumer. |
 | `fn status(query: &str) -> Value` | Gives the reply of GET /api/st2138. |
@@ -296,7 +297,8 @@ node tools/module-test.mjs SMPTE-ST2138.WBSps.ca
   `GET`/`PUT /{slot}/value/{fqoid}`, `PUT /{slot}/values` (multi-set: the provider checks each value, then sets all or
   none), `POST /{slot}/command/{fqoid}?respond=true`, `/{slot}/languages`, and **`/connect`**: push updates as
   server-sent events, one for each parameter value that changes.
-- **CONTROL** is on by default (a saved choice wins). While it is off, each write (PUT, command) answers 403. Reads need no token. The four
+- **CONTROL** is on by default (a saved choice wins). While it is off, each write (PUT, command) answers 403. A write
+  from a web page whose origin is not permitted also answers 403 (`WBS_ALLOW_ORIGINS`). Reads need no token. The four
   access scopes are declared, so that a client can show them.
 - Bonjour announces it as `_st2138._tcp` (TXT `path=/st2138-api/v1`) while the install profile announces. Otherwise
   the Tap serves it on 127.0.0.1 only. ST 2138 names no discovery of its own: this is how Taps find each other.
@@ -343,6 +345,14 @@ The Tap keeps the settings and the slots in `st2138.json` beside its log (`WBS_S
 `WBS_DRY_RUN=1`, the provider serves this machine only and announces nothing (`WBS_ST2138_LIVE=1` announces in all
 cases).
 
+Examples. The first reads the slots. The second reads the model of slot 1. The third stops all writes.
+
+```sh
+curl -s http://localhost:9015/st2138-api/v1/devices
+curl -s -H 'Detail-Level: FULL' http://localhost:9015/st2138-api/v1/1
+curl -s http://localhost:8467/api/st2138 -d '{"control": false}'
+```
+
 ## Verified (2026-12-12)
 
 - SMPTE's own validator (`st2138 validate`, SMPTE/st2138-a `tools/`) passes all 48 device models of a running Tap. Its
@@ -377,6 +387,22 @@ Testing: [TEST.md](TEST.md).
 | `test/module-test.json` | The checks for `tools/module-test.mjs` (see [TEST.md](TEST.md)) |
 
 The face imports only the XTM shell (`src/app/api-hover`, `src/modules/visible-loop`).
+
+## Install
+
+The Audio Tap contains the plugin of this module. The XTM contains the face. You do not install the module alone.
+
+```sh
+git clone --recursive https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap.git
+bash Ward-Beck-Audio-Tap/linux/install.sh
+```
+
+The installer asks for a profile and shows each change before it starts.
+
+## MIDI (Musical Instrument Digital Interface) 2.0
+
+The draft profile is in [midi/README.md](midi/README.md) and [midi/profile.json](midi/profile.json).
+`midi2_profiles.py` writes these files. Do not edit them.
 
 ## Licence
 
