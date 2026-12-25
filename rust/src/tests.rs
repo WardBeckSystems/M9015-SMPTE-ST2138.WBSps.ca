@@ -287,3 +287,33 @@ fn dump_models() {
         std::fs::write(format!("{folder}/device.{}.json", device.module.name), serde_json::to_string_pretty(&device.json("FULL")).unwrap()).unwrap();
     }
 }
+
+/// With WBS_CONTROL_PEERS set, a PUT of a value or of several, and a command, from an address that is not listed get 403
+/// and reach no module; a GET still answers.
+#[test]
+fn an_unlisted_address_reads_and_does_not_write() {
+    let fixture = Fixture::new();
+    fixture.control.store(true, Ordering::SeqCst);
+    let devices = fixture.devices();
+    wbs_common::guard::set_control_peers(Some("192.0.2.10"));
+    let ask = |method: &str, path: &str, body: &str, peer: &str| {
+        let request = server::Request { method: method.into(), path: format!("{}{path}", server::BASE), query: String::new(), headers: BTreeMap::new(), body: body.as_bytes().to_vec(), peer: Some(peer.parse().unwrap()) };
+        server::answer(&fixture, &devices, &request)
+    };
+    let writes = [
+        ("PUT", "/1/value/faders_3_level", r#"{"float32_value": -3.0}"#),
+        ("PUT", "/1/values", r#"{"values": []}"#),
+        ("POST", "/1/command/faders_reset", ""),
+    ];
+    for (method, path, body) in writes {
+        let refused = ask(method, path, body, "192.0.2.99");
+        assert_eq!(refused.status, 403, "{method} {path}");
+        assert!(refused.body.unwrap()["message"].as_str().unwrap().contains("WBS_CONTROL_PEERS"));
+        for allowed in ["192.0.2.10", "127.0.0.1"] {
+            let message = ask(method, path, body, allowed).body.map(|body| body.to_string()).unwrap_or_default();
+            assert!(!message.contains("WBS_CONTROL_PEERS"), "{allowed} {method} {path}: {message}");
+        }
+    }
+    assert_eq!(ask("GET", "/1/value/faders_bank", "", "192.0.2.99").status, 200);
+    wbs_common::guard::set_control_peers(None);
+}

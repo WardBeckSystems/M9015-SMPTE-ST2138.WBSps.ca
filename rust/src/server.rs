@@ -22,14 +22,14 @@
 //!   GET  /connect                          SSE: push updates (a parameter's value changed: {"slot", "value": {oid, value}})
 //!
 //! Writes (PUT, POST) operate only while CONTROL is on (on by default). While it is off they answer 403, as for a client
-//! without a write scope. There is no OAuth: each read is open. The access scopes are declared, so that a client can
+//! without a write scope. While `WBS_CONTROL_PEERS` is set, a caller that it does not allow gets 403 too. There is no OAuth: each read is open. The access scopes are declared, so that a client can
 //! show them.
 
 use crate::model::{self, Device, Item};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::{BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::net::{IpAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 use wbs_common::guard;
@@ -80,6 +80,8 @@ pub struct Request {
     pub query: String,
     pub headers: BTreeMap<String, String>,
     pub body: Vec<u8>,
+    /// The address of the caller's socket. Why: `WBS_CONTROL_PEERS` decides by it who can write.
+    pub peer: Option<IpAddr>,
 }
 
 /// Why a request was not read: the peer closed or sent a bad one, or its head is over 64 KiB (answer 431).
@@ -110,7 +112,8 @@ fn read_request(stream: &TcpStream) -> Result<Request, Unread> {
     let (path, query) = head.path_query();
     let query = query.to_string();
     let headers: BTreeMap<String, String> = head.headers.into_iter().collect();
-    Ok(Request { method: head.method, path, query, headers, body })
+    let peer = stream.peer_addr().ok().map(|address| address.ip());
+    Ok(Request { method: head.method, path, query, headers, body, peer })
 }
 
 /// The answer to one request: a status and an optional JSON body. Why: answer() gives it, and the tests check it.
@@ -274,9 +277,11 @@ pub fn answer(source: &dyn Source, devices: &[Device], request: &Request) -> Ans
     let method = request.method.as_str();
     let json_body = || serde_json::from_slice::<Value>(&request.body).map_err(|error| error_answer(400, format!("body: {error}")));
     let page_ok = guard::node_may_write(request.headers.get("origin").map(String::as_str), request.headers.get("host").map(String::as_str), guard::policy());
-    let write = || match (page_ok, source.control()) {
-        (false, _) => Err(error_answer(403, "this web page may not write (WBS_ALLOW_ORIGINS)")),
-        (_, false) => Err(error_answer(403, "read only: CONTROL is off on this Tap")),
+    let peer_ok = guard::control_write_allowed(request.peer, request.headers.get("authorization").map(String::as_str));
+    let write = || match (peer_ok, page_ok, source.control()) {
+        (false, _, _) => Err(error_answer(403, guard::CONTROL_PEER_REFUSAL)),
+        (_, false, _) => Err(error_answer(403, "this web page may not write (WBS_ALLOW_ORIGINS)")),
+        (_, _, false) => Err(error_answer(403, "read only: CONTROL is off on this Tap")),
         _ => Ok(()),
     };
     match (method, segments.as_slice()) {
