@@ -32,6 +32,8 @@ use std::io::{BufReader, Read, Write};
 use std::net::{IpAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+use wbs_common::limit::{ConnectionLimit, MAXIMUM_CONNECTIONS};
+use wbs_common::response::Response;
 use wbs_common::guard;
 use wbs_common::request::{self, HeadError};
 use wbs_plugin::params::Entry;
@@ -136,20 +138,6 @@ fn error_answer(code: u16, message: impl Into<String>) -> Answer {
 }
 
 /// Gives the HTTP reason phrase of a status. Why: the status line needs it.
-fn reason(code: u16) -> &'static str {
-    match code {
-        200 => "OK",
-        204 => "No Content",
-        400 => "Bad Request",
-        403 => "Forbidden",
-        404 => "Not Found",
-        405 => "Method Not Allowed",
-        500 => "Internal Server Error",
-        503 => "Service Unavailable",
-        _ => "Error",
-    }
-}
-
 /// The CORS (Cross-Origin Resource Sharing) headers for a request: none for a program or an unknown web page, else the page's own origin.
 ///
 /// Why: the test tool and the XTM (Ward-Beck XTM console) are pages of another origin that read the API. ST 2138-A requires no CORS, and a value
@@ -168,7 +156,7 @@ const CORS: &str = "Access-Control-Allow-Methods: GET, PUT, POST, OPTIONS\r\nAcc
 fn write_answer(stream: &mut TcpStream, cors: &str, answer: &Answer) {
     let body = answer.body.as_ref().map(|body| body.to_string()).unwrap_or_default();
     let content_type = if answer.body.is_some() { "Content-Type: application/json\r\n" } else { "" };
-    let _ = write!(stream, "HTTP/1.1 {} {}\r\n{content_type}Content-Length: {}\r\n{cors}Connection: close\r\n\r\n{body}", answer.status, reason(answer.status), body.len());
+    Response::new(answer.status).lines(content_type).header("Content-Length", body.len()).lines(cors).header("Connection", "close").send(stream, body.as_bytes());
 }
 
 /// Gives the detail level ("FULL" …) from a Detail-Level header (a name or its number). FULL when there is none.
@@ -386,7 +374,7 @@ pub fn answer(source: &dyn Source, devices: &[Device], request: &Request) -> Ans
 
 /// Writes the head of a server-sent event stream. False when the client is gone. Why: each stream starts with it.
 fn event_stream_head(stream: &mut TcpStream, cors: &str) -> bool {
-    write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\n{cors}Connection: close\r\n\r\n").is_ok()
+    Response::new(200).header("Content-Type", "text/event-stream").header("Cache-Control", "no-cache").lines(cors).header("Connection", "close").send(stream, b"")
 }
 
 /// Writes one event. False when the client is gone. Why: each stream sends its events with it.
@@ -527,15 +515,14 @@ pub fn connection(source: &dyn Source, mut stream: TcpStream) {
     let devices = source.devices();
     let reply = answer(source, &devices, &request);
     if request.method == "HEAD" {
-        let _ = write!(stream, "HTTP/1.1 {} {}\r\n{cors}Connection: close\r\n\r\n", reply.status, reason(reply.status));
+        Response::new(reply.status).lines(&cors).header("Connection", "close").send(&mut stream, b"");
         return;
     }
     write_answer(&mut stream, &cors, &reply);
 }
 
-/// Serves on `listener` for the life of the Tap, one thread for each connection. Why: lib.rs start() and the tests call it.
+/// Serves on `listener` for the life of the Tap, one thread for each connection, at most
+/// MAXIMUM_CONNECTIONS (a /connect stream holds its place while it is open). Why: lib.rs start() and the tests call it.
 pub fn serve(listener: TcpListener, source: &'static dyn Source) {
-    for incoming in listener.incoming().flatten() {
-        std::thread::Builder::new().name("st2138-conn".into()).spawn(move || connection(source, incoming)).ok();
-    }
+    ConnectionLimit::new("ST 2138", MAXIMUM_CONNECTIONS).serve(listener, "st2138-conn", move |stream| connection(source, stream));
 }
