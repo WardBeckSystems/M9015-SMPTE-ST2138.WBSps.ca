@@ -1,25 +1,27 @@
 [package]
 name = "wbs-st2138"
 description = "SMPTE ST 2138 (Catena): every Tap module a device of an ST 2138-A REST provider, and an ST 2138 consumer and tester"
-version.workspace = true
-edition.workspace = true
-license-file.workspace = true
-publish.workspace = true
+version = "26.12.22"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
 build = "build.rs"
 
 [lib]
 name = "wbs_st2138"
 
+# The shared crates come from Ward-Beck-Module-Core by tag, so that a clone of this repository builds alone; the
+# Audio Tap patches that address to its core/ folder (WardBeckSystems/Ward-Beck-Audio-Tap#101).
 [dependencies]
-serde_json.workspace = true
-mdns-sd.workspace = true
-ureq.workspace = true
-wbs-common.workspace = true
-wbs-log.workspace = true
-wbs-net.workspace = true
-wbs-plugin.workspace = true
-wbs-values.workspace = true
-wbs-sdp.workspace = true
+serde_json = { version = "1", features = ["preserve_order"] }
+mdns-sd = { version = "0.20.3", default-features = false }
+ureq = { version = "2", default-features = false }
+wbs-common = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", tag = "v1.0.0" }
+wbs-log = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", tag = "v1.0.0" }
+wbs-net = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", tag = "v1.0.0" }
+wbs-plugin = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", tag = "v1.0.0" }
+wbs-values = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", tag = "v1.0.0" }
+wbs-sdp = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", tag = "v1.0.0" }
 
 [build-dependencies]
-wbs-plugin-build.workspace = true
+wbs-plugin-build = { git = "https://github.com/WardBeckSystems/Ward-Beck-Module-Core", tag = "v1.0.0" }

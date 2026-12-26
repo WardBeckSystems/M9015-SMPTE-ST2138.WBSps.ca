@@ -404,6 +404,14 @@ The installer asks for a profile and shows each change before it starts.
 The draft profile is in [midi/README.md](midi/README.md) and [midi/profile.json](midi/profile.json).
 `midi2_profiles.py` writes these files. Do not edit them.
 
+## Test this repository alone
+
+A clone of this repository is enough: the shared crates come from git.
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml
+```
+
 ## Licence
 
 Licensed under the Apache License 2.0 (see LICENSE and NOTICE). © 2016 Tony Kuzub, contributor and maintainer.

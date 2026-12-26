@@ -40,3 +40,11 @@ SMPTE's own validator (SMPTE/st2138-a `tools/`) on each file: `st2138 validate <
 
 Last test by hand: 2026-12-12. The tester, FULL, against a running Tap: 44,029 checks passed and 0 failed, across 48
 slots and 5,364 params. SMPTE's validator passed all 48 device models.
+
+## Test this repository alone
+
+A clone of this repository is enough: the shared crates come from git.
+
+```sh
+cargo test --locked --manifest-path rust/Cargo.toml
+```
