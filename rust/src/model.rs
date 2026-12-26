@@ -364,7 +364,7 @@ pub fn to_catena(kind: &Kind, value: &Value) -> Option<Value> {
         return None;
     }
     Some(match kind {
-        Kind::Bool => json!({"int32_value": wbs_pyshim::truthy(value) as i32}),
+        Kind::Bool => json!({"int32_value": wbs_values::is_switched_on(value) as i32}),
         Kind::Number { min, max, .. } => {
             let number = value.as_f64().or_else(|| value.as_bool().map(|flag| flag as u8 as f64))?;
             if !number.is_finite() {
