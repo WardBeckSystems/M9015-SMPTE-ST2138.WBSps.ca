@@ -28,7 +28,7 @@ SMPTE's own validator (SMPTE/st2138-a `tools/`) on each file: `st2138 validate <
 
 ## Test by hand
 
-1. Open CONTROL → SMPTE ST 2138. Make sure that each module shows M9015, and that the mode screen shows `SERVED`, `ANNOUNCED` or `LOCAL`
+1. Open NMOS → SMPTE ST 2138. Make sure that each module shows M9015, and that the mode screen shows `SERVED`, `ANNOUNCED` or `LOCAL`
    and `:9015`.
 2. Make sure that SLOTS lists one row for each Tap module, with its params (P) and commands (C).
 3. Push RUN. Make sure that the count shows TESTING, then the PASS lamp comes on with 0 ✗.

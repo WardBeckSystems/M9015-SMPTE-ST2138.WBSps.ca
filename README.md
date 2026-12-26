@@ -14,7 +14,7 @@ Ward-Beck Audio Tap. It is built to ST 2138-A as published at [SMPTE/st2138-a](h
 (`v1.2.1-pre-fcd`).
 
 - The Tap runs it (`/api/st2138`, crate `wbs-st2138`, `rust/`).
-- The XTM shows it under **CONTROL → SMPTE ST 2138**, a tab of the Discovery bay (`web/index.ts`).
+- The XTM shows it under **NMOS → SMPTE ST 2138**, a tab of the Discovery bay (`web/index.ts`).
 - Each module shows M9015, the port of the provider. The name at its foot tells them apart: ST 2138 PROVIDER,
   ST 2138 SLOTS, ST 2138 HEARD, ST 2138 TEST.
 - The Tap serves its test tool at `/ST2138` (`web/st2138.html`).
