@@ -155,7 +155,7 @@
 "use strict";
 const API = "/api/st2138";
 const $ = (id) => document.getElementById(id);
-const esc = (v) => String(v ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
 
 let D = null;          // GET /api/st2138

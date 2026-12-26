@@ -18,6 +18,7 @@ import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { tapBase } from '../../src/core/tap-base';
 import { tell } from '../../src/app/ask';
+import { escapeMarkup } from '../../src/core/escape-markup';
 
 /** The address of the local Tap. Why: the Tap serves /api/st2138 and /ST2138 on this port. */
 const DAEMON = tapBase();
@@ -26,9 +27,6 @@ const MODEL = 'M9015';
 /** The poll interval (milliseconds) while the face shows. */
 const POLL_MILLISECONDS = 2000;
 
-/** Escapes text for HTML (Hypertext Markup Language). Why: provider names come from the network. */
-const escapeHtml = (text: unknown) =>
-  String(text ?? '').replace(/[&<>"]/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[character]!));
 
 /**
  * The ST 2138 tab: the PROVIDER, SLOTS, HEARD and TEST modules, their poll and their clicks.
@@ -158,10 +156,10 @@ export class St2138View {
     mode.textContent = !transmit.port ? 'PORT TAKEN' : `${transmit.local_only ? 'LOCAL' : transmit.announced ? 'ANNOUNCED' : 'SERVED'} · :${transmit.port}`;
     const KEY = '<span class="dv-sq" aria-hidden="true"></span>';
     const mine = (transmit.devices ?? []).map((device: any) => `<div class="dv-row${transmit.streams ? ' dv-live' : ''}" data-st-slot="${device.slot}" title="Slot ${device.slot}: open in the test tool"><span class="dv-strip">
-      <span class="dv-name">${device.slot} ${escapeHtml(String(device.module).toUpperCase())}</span><span class="dv-sub">${device.params} P · ${device.commands} C</span></span>${KEY}</div>`);
+      <span class="dv-name">${device.slot} ${escapeMarkup(String(device.module).toUpperCase())}</span><span class="dv-sub">${device.params} P · ${device.commands} C</span></span>${KEY}</div>`);
     this.root.querySelector('[data-st-list="mine"]')!.innerHTML = this.rackModules('SLOTS', mine, 'Not served');
-    const heard = (receive.providers ?? []).filter((provider: any) => !provider.mine).map((provider: any) => `<div class="dv-row${this.target === provider.addr ? ' dv-open' : ''}" data-st-addr="${escapeHtml(provider.addr)}" title="${escapeHtml(provider.addr)} · click: test it, again: open it">
-      <span class="dv-strip"><span class="dv-name">${escapeHtml(provider.name)}</span><span class="dv-sub">${escapeHtml(provider.addr)}</span></span>${KEY}</div>`);
+    const heard = (receive.providers ?? []).filter((provider: any) => !provider.mine).map((provider: any) => `<div class="dv-row${this.target === provider.addr ? ' dv-open' : ''}" data-st-addr="${escapeMarkup(provider.addr)}" title="${escapeMarkup(provider.addr)} · click: test it, again: open it">
+      <span class="dv-strip"><span class="dv-name">${escapeMarkup(provider.name)}</span><span class="dv-sub">${escapeMarkup(provider.addr)}</span></span>${KEY}</div>`);
     this.root.querySelector('[data-st-list="heard"]')!.innerHTML = this.rackModules('HEARD', heard, 'Listening…');
     const lamp = (name: string, on: boolean) => this.root.querySelector(`[data-st-lamp="${name}"]`)?.classList.toggle('st2138-lit', on);
     const done = test && !test.running;
