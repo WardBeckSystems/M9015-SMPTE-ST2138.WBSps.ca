@@ -17,6 +17,7 @@
 import { ShownTimer } from '../../src/modules/visible-loop';
 import { registerApiHover, type ApiTarget } from '../../src/app/api-hover';
 import { tapBase } from '../../src/core/tap-base';
+import { tell } from '../../src/app/ask';
 
 /** The address of the local Tap. Why: the Tap serves /api/st2138 and /ST2138 on this port. */
 const DAEMON = tapBase();
@@ -111,7 +112,7 @@ export class St2138View {
     if (act === 'tool') { this.tool(this.target || this.mine()); return; }
     if (act === 'run') {
       const address = this.target || this.mine();
-      if (address) this.post({ test: address }).then((reply) => { if (reply?.error) alert(reply.error); this.poll(); });
+      if (address) this.post({ test: address }).then((reply) => { if (reply?.error) void tell(reply.error); this.poll(); });
       return;
     }
     const slot = clicked.closest<HTMLElement>('[data-st-slot]')?.dataset.stSlot;
