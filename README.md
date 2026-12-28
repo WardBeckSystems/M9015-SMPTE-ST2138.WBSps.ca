@@ -1,5 +1,66 @@
 # M9015 SMPTE ST 2138: Catena for the Tap
 
+<!-- made:blocks -->
+## Block diagrams
+
+Solid lines: audio or data. Dotted lines: side chain or control. What each block does: [BLOCKS.md](BLOCKS.md).
+
+### M9015-PROVIDER ST 2138 Provider and Slots
+
+```mermaid
+flowchart LR
+    M9015_PROVIDER__socket(["REST SOCKET"])
+    M9015_PROVIDER__limits["READ REQUEST"]
+    M9015_PROVIDER__host{{"HOST CHECK"}}
+    M9015_PROVIDER__router["ROUTES"]
+    M9015_PROVIDER__gate{{"WRITE GATE"}}
+    M9015_PROVIDER__check["VALUE CHECK"]
+    M9015_PROVIDER__model[("DEVICE MODELS")]
+    M9015_PROVIDER__slots[("SLOTS AND SETTINGS")]
+    M9015_PROVIDER__registry[("TAP REGISTRY AND ROUTES")]
+    M9015_PROVIDER__changes["CHANGE STREAM"]
+    M9015_PROVIDER__reply(["REPLY"])
+    M9015_PROVIDER__announce[["BONJOUR"]]
+    M9015_PROVIDER__face(["API AND TEST PAGE"])
+    M9015_PROVIDER__socket --> M9015_PROVIDER__limits
+    M9015_PROVIDER__limits --> M9015_PROVIDER__host
+    M9015_PROVIDER__host --> M9015_PROVIDER__router
+    M9015_PROVIDER__router --> M9015_PROVIDER__gate
+    M9015_PROVIDER__gate --> M9015_PROVIDER__check
+    M9015_PROVIDER__check --> M9015_PROVIDER__registry
+    M9015_PROVIDER__router --> M9015_PROVIDER__model
+    M9015_PROVIDER__registry --> M9015_PROVIDER__model
+    M9015_PROVIDER__slots -.-> M9015_PROVIDER__model
+    M9015_PROVIDER__slots -.-> M9015_PROVIDER__gate
+    M9015_PROVIDER__registry --> M9015_PROVIDER__changes
+    M9015_PROVIDER__model -.-> M9015_PROVIDER__changes
+    M9015_PROVIDER__router --> M9015_PROVIDER__changes
+    M9015_PROVIDER__changes --> M9015_PROVIDER__reply
+    M9015_PROVIDER__model --> M9015_PROVIDER__reply
+    M9015_PROVIDER__router --> M9015_PROVIDER__reply
+    M9015_PROVIDER__face -.-> M9015_PROVIDER__slots
+    M9015_PROVIDER__slots -.-> M9015_PROVIDER__announce
+```
+
+### M9015-CONSUMER ST 2138 Heard and Tester
+
+```mermaid
+flowchart LR
+    M9015_CONSUMER__face(["API AND TEST PAGE"])
+    M9015_CONSUMER__viewer["VIEWER"]
+    M9015_CONSUMER__tester>"TESTER"]
+    M9015_CONSUMER__remote(["REMOTE PROVIDER"])
+    M9015_CONSUMER__face -.-> M9015_CONSUMER__viewer
+    M9015_CONSUMER__face -.-> M9015_CONSUMER__tester
+    M9015_PROVIDER__announce -.-> M9015_CONSUMER__viewer
+    M9015_CONSUMER__viewer --> M9015_CONSUMER__remote
+    M9015_CONSUMER__tester --> M9015_CONSUMER__remote
+    M9015_PROVIDER__announce["M9015-PROVIDER · BONJOUR"]:::outside
+    classDef outside stroke-dasharray: 4 4
+```
+
+<!-- /made:blocks -->
+
 <!-- made:top -->
 | Module | What it does | Live module | Archive document | Core code |
 |---|---|---|---|---|

@@ -33,9 +33,231 @@
       "resources": [
         "ResourceList",
         "DeviceInfo",
-        "State"
+        "State",
+        "X-Blocks"
       ],
-      "parameters": []
+      "parameters": [],
+      "blocks": [
+        {
+          "name": "M9015-PROVIDER/socket",
+          "label": "REST SOCKET",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "M9015-PROVIDER/limits",
+          "label": "READ REQUEST",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "M9015-PROVIDER/host",
+          "label": "HOST CHECK",
+          "role": "switch",
+          "parameters": []
+        },
+        {
+          "name": "M9015-PROVIDER/router",
+          "label": "ROUTES",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "M9015-PROVIDER/gate",
+          "label": "WRITE GATE",
+          "role": "switch",
+          "parameters": []
+        },
+        {
+          "name": "M9015-PROVIDER/check",
+          "label": "VALUE CHECK",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "M9015-PROVIDER/model",
+          "label": "DEVICE MODELS",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "M9015-PROVIDER/slots",
+          "label": "SLOTS AND SETTINGS",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "M9015-PROVIDER/registry",
+          "label": "TAP REGISTRY AND ROUTES",
+          "role": "store",
+          "parameters": []
+        },
+        {
+          "name": "M9015-PROVIDER/changes",
+          "label": "CHANGE STREAM",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "M9015-PROVIDER/reply",
+          "label": "REPLY",
+          "role": "output",
+          "parameters": []
+        },
+        {
+          "name": "M9015-PROVIDER/announce",
+          "label": "BONJOUR",
+          "role": "control",
+          "parameters": []
+        },
+        {
+          "name": "M9015-PROVIDER/face",
+          "label": "API AND TEST PAGE",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "M9015-CONSUMER/face",
+          "label": "API AND TEST PAGE",
+          "role": "input",
+          "parameters": []
+        },
+        {
+          "name": "M9015-CONSUMER/viewer",
+          "label": "VIEWER",
+          "role": "processor",
+          "parameters": []
+        },
+        {
+          "name": "M9015-CONSUMER/tester",
+          "label": "TESTER",
+          "role": "detector",
+          "parameters": []
+        },
+        {
+          "name": "M9015-CONSUMER/remote",
+          "label": "REMOTE PROVIDER",
+          "role": "output",
+          "parameters": []
+        }
+      ],
+      "connections": [
+        {
+          "source": "M9015-PROVIDER/socket",
+          "destination": "M9015-PROVIDER/limits",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/limits",
+          "destination": "M9015-PROVIDER/host",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/host",
+          "destination": "M9015-PROVIDER/router",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/router",
+          "destination": "M9015-PROVIDER/gate",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/gate",
+          "destination": "M9015-PROVIDER/check",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/check",
+          "destination": "M9015-PROVIDER/registry",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/router",
+          "destination": "M9015-PROVIDER/model",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/registry",
+          "destination": "M9015-PROVIDER/model",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/slots",
+          "destination": "M9015-PROVIDER/model",
+          "control": true
+        },
+        {
+          "source": "M9015-PROVIDER/slots",
+          "destination": "M9015-PROVIDER/gate",
+          "control": true
+        },
+        {
+          "source": "M9015-PROVIDER/registry",
+          "destination": "M9015-PROVIDER/changes",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/model",
+          "destination": "M9015-PROVIDER/changes",
+          "control": true
+        },
+        {
+          "source": "M9015-PROVIDER/router",
+          "destination": "M9015-PROVIDER/changes",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/changes",
+          "destination": "M9015-PROVIDER/reply",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/model",
+          "destination": "M9015-PROVIDER/reply",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/router",
+          "destination": "M9015-PROVIDER/reply",
+          "control": false
+        },
+        {
+          "source": "M9015-PROVIDER/face",
+          "destination": "M9015-PROVIDER/slots",
+          "control": true
+        },
+        {
+          "source": "M9015-PROVIDER/slots",
+          "destination": "M9015-PROVIDER/announce",
+          "control": true
+        },
+        {
+          "source": "M9015-CONSUMER/face",
+          "destination": "M9015-CONSUMER/viewer",
+          "control": true
+        },
+        {
+          "source": "M9015-CONSUMER/face",
+          "destination": "M9015-CONSUMER/tester",
+          "control": true
+        },
+        {
+          "source": "M9015-PROVIDER/announce",
+          "destination": "M9015-CONSUMER/viewer",
+          "control": true
+        },
+        {
+          "source": "M9015-CONSUMER/viewer",
+          "destination": "M9015-CONSUMER/remote",
+          "control": false
+        },
+        {
+          "source": "M9015-CONSUMER/tester",
+          "destination": "M9015-CONSUMER/remote",
+          "control": false
+        }
+      ]
     }
   ]
 }

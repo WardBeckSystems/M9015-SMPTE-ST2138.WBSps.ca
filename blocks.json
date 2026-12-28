@@ -1,0 +1,251 @@
+{
+ "format": 1,
+ "devices": [
+  {
+   "device": "M9015-PROVIDER",
+   "title": "ST 2138 Provider and Slots",
+   "plugin": "st2138",
+   "source": [
+    "rust/src/lib.rs",
+    "rust/src/plugin.rs",
+    "rust/src/server.rs",
+    "rust/src/model.rs",
+    "rust/src/tap.rs",
+    "rust/src/store.rs",
+    "rust/src/bonjour.rs",
+    "rust/src/consumer.rs",
+    "rust/src/tester.rs",
+    "web/index.ts",
+    "module.json"
+   ],
+   "blocks": [
+    {
+     "id": "socket",
+     "label": "REST SOCKET",
+     "role": "input",
+     "does": "HTTP/1.1 on TCP 9015 (WBS_ST2138_PORT), this machine only unless the profile opens it; a taken port is tried again each 30 s"
+    },
+    {
+     "id": "limits",
+     "label": "READ REQUEST",
+     "role": "processor",
+     "does": "head at most 64 KiB, body at most 4 MiB, 10 s read timeout, a capped number of connections"
+    },
+    {
+     "id": "host",
+     "label": "HOST CHECK",
+     "role": "switch",
+     "does": "every request must name this machine as its Host, else 403; CORS headers only for an allowed origin"
+    },
+    {
+     "id": "router",
+     "label": "ROUTES",
+     "role": "processor",
+     "does": "/st2138-api/v1: health, devices, slot model, param, param-info, value, values, command, languages"
+    },
+    {
+     "id": "gate",
+     "label": "WRITE GATE",
+     "role": "switch",
+     "does": "PUT and POST need an allowed peer (WBS_CONTROL_PEERS), an allowed web page and CONTROL on, else 403"
+    },
+    {
+     "id": "check",
+     "label": "VALUE CHECK",
+     "role": "processor",
+     "does": "type checked and converted; read-only refused; PUT values checks every entry before any is set"
+    },
+    {
+     "id": "model",
+     "label": "DEVICE MODELS",
+     "role": "store",
+     "does": "one device per Tap module: parameters, get_ and post_ endpoints, oids of at most 31 characters; rebuilt at most each 2 s"
+    },
+    {
+     "id": "slots",
+     "label": "SLOTS AND SETTINGS",
+     "role": "store",
+     "does": "st2138.json: module to slot, CONTROL and advertise (both on by default), manual providers"
+    },
+    {
+     "id": "registry",
+     "label": "TAP REGISTRY AND ROUTES",
+     "role": "store",
+     "does": "wbs_plugin parameters (set, value, since) and the GET and POST routes of each module"
+    },
+    {
+     "id": "changes",
+     "label": "CHANGE STREAM",
+     "role": "processor",
+     "does": "/connect server-sent events: changes read each 250 ms, keep-alive after 10 s quiet"
+    },
+    {
+     "id": "reply",
+     "label": "REPLY",
+     "role": "output",
+     "does": "JSON answer or event stream to the controller"
+    },
+    {
+     "id": "announce",
+     "label": "BONJOUR",
+     "role": "control",
+     "does": "announces _st2138._tcp while advertise is on and served on the network; browses for other providers"
+    },
+    {
+     "id": "face",
+     "label": "API AND TEST PAGE",
+     "role": "input",
+     "does": "GET and POST /api/st2138 and the /ST2138 page"
+    }
+   ],
+   "connections": [
+    [
+     "socket",
+     "limits"
+    ],
+    [
+     "limits",
+     "host"
+    ],
+    [
+     "host",
+     "router"
+    ],
+    [
+     "router",
+     "gate"
+    ],
+    [
+     "gate",
+     "check"
+    ],
+    [
+     "check",
+     "registry"
+    ],
+    [
+     "router",
+     "model"
+    ],
+    [
+     "registry",
+     "model"
+    ],
+    [
+     "slots",
+     "model",
+     "control"
+    ],
+    [
+     "slots",
+     "gate",
+     "control"
+    ],
+    [
+     "registry",
+     "changes"
+    ],
+    [
+     "model",
+     "changes",
+     "control"
+    ],
+    [
+     "router",
+     "changes"
+    ],
+    [
+     "changes",
+     "reply"
+    ],
+    [
+     "model",
+     "reply"
+    ],
+    [
+     "router",
+     "reply"
+    ],
+    [
+     "face",
+     "slots",
+     "control"
+    ],
+    [
+     "slots",
+     "announce",
+     "control"
+    ]
+   ]
+  },
+  {
+   "device": "M9015-CONSUMER",
+   "title": "ST 2138 Heard and Tester",
+   "plugin": "st2138",
+   "source": [
+    "rust/src/lib.rs",
+    "rust/src/plugin.rs",
+    "rust/src/server.rs",
+    "rust/src/model.rs",
+    "rust/src/tap.rs",
+    "rust/src/store.rs",
+    "rust/src/bonjour.rs",
+    "rust/src/consumer.rs",
+    "rust/src/tester.rs",
+    "web/index.ts",
+    "module.json"
+   ],
+   "blocks": [
+    {
+     "id": "face",
+     "label": "API AND TEST PAGE",
+     "role": "input",
+     "does": "GET and POST /api/st2138 and the /ST2138 page"
+    },
+    {
+     "id": "viewer",
+     "label": "VIEWER",
+     "role": "processor",
+     "does": "reads the open provider and slot once a second until 20 s after the last ask; 4 s timeout"
+    },
+    {
+     "id": "tester",
+     "label": "TESTER",
+     "role": "detector",
+     "does": "checks health, devices, each model, 12 parameters per slot (all when FULL), an empty slot and /connect"
+    },
+    {
+     "id": "remote",
+     "label": "REMOTE PROVIDER",
+     "role": "output",
+     "does": "any ST 2138 REST provider: PUT value, POST command, GET value"
+    }
+   ],
+   "connections": [
+    [
+     "face",
+     "viewer",
+     "control"
+    ],
+    [
+     "face",
+     "tester",
+     "control"
+    ],
+    [
+     "M9015-PROVIDER:announce",
+     "viewer",
+     "control"
+    ],
+    [
+     "viewer",
+     "remote"
+    ],
+    [
+     "tester",
+     "remote"
+    ]
+   ]
+  }
+ ]
+}
