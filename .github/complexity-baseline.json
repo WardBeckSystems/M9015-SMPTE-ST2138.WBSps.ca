@@ -1,0 +1,5 @@
+{
+ "clippy::cognitive_complexity | rust/src/model.rs | device_model": [
+  27
+ ]
+}
