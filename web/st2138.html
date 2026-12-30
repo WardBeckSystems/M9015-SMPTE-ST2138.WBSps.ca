@@ -253,7 +253,26 @@ function catena(type, text) {
   return { string_value: text };
 }
 
-document.addEventListener("click", (e) => {
+/** Asks for one line of text in a window of this page. Gives null on Cancel or Escape. Why: not the browser's own box. */
+function askText(question, initial = '') {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog'), form = document.createElement('form'), title = document.createElement('p'), field = document.createElement('input');
+    form.method = 'dialog';
+    title.textContent = question;
+    field.value = initial;
+    field.setAttribute('aria-label', question);
+    field.style.cssText = 'display:block;width:min(70vw,420px);margin-bottom:8px';
+    const key = (text, value) => { const button = document.createElement('button'); button.value = value; button.textContent = text; return button; };
+    form.append(title, field, key('OK', 'ok'), key('Cancel', ''));
+    dialog.append(form);
+    dialog.addEventListener('close', () => { dialog.remove(); resolve(dialog.returnValue === 'ok' ? field.value : null); });
+    document.body.append(dialog);
+    dialog.showModal();
+    field.select();
+  });
+}
+
+document.addEventListener("click", async (e) => {
   const t = e.target.closest("[data-addr],[data-pick],[data-set],[data-get],[data-cmd],[data-mine],[data-slot],button");
   if (!t) return;
   if (t.dataset.addr) { target = t.dataset.addr; slot = null; editing = ""; render(); poll(); return; }
@@ -265,7 +284,7 @@ document.addEventListener("click", (e) => {
   if (t.dataset.cmd) {
     const type = t.dataset.type;
     let value;
-    if (type !== "EMPTY") { const s = prompt(`${t.dataset.cmd}: the value (${type})`, type === "STRING" ? "{}" : ""); if (s === null) return; value = catena(type, s); }
+    if (type !== "EMPTY") { const s = await askText(`${t.dataset.cmd}: the value (${type})`, type === "STRING" ? "{}" : ""); if (s === null) return; value = catena(type, s); }
     post({ command: { addr: target, slot: D?.receive?.open?.slot, oid: t.dataset.cmd, value } }).then(poll);
     return;
   }
