@@ -82,6 +82,191 @@ Ward-Beck Audio Tap. It is built to ST 2138-A as published at [SMPTE/st2138-a](h
 - The user asked for it (user, 2026-12-12: "https://github.com/SMPTE/st2138-a.git like the ember and the IS-12 I would
   like a SMPTE ST2138 transmitter of all the devices, and I would like a thing to do that").
 
+## Manual
+
+<!-- made:manual -->
+The same manual is in the console: put the pointer on the module and press **?**.
+
+- M9015 ST 2138 Provider
+- M9015 ST 2138 Slots
+- M9015 ST 2138 Heard
+- M9015 ST 2138 Tester
+
+### M9015 ST 2138 Provider
+
+#### What it is for
+
+This module offers the Audio Tap to controllers that use SMPTE ST 2138, which is also known as Catena. SMPTE is the Society of Motion Picture and Television Engineers. Use it to permit outside control and to open the test page.
+
+#### How it works
+
+The Audio Tap is a provider on port 9015, at http://\<computer>:9015/st2138-api/v1. Each Tap module is one device with its own slot number. A parameter of the module is a parameter of the device, and an action is a command. A controller gets each change without a new question.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **ADVERTISE** | Announces the provider on Bonjour. The key lights while it is on. It starts on. |
+| 2 | **CONTROL** | Permits controllers to set values and run commands. When it is off, they can only read. It starts on, and lights in a warning colour. |
+| 3 | **State screen** | Shows ANNOUNCED, SERVED or LOCAL, and the port. LOCAL means that only this computer can connect. |
+| 4 | **TEST TOOL** | Opens the test page of the Tap in a new window. It shows the picked provider, or this Tap. |
+
+#### How to connect a controller
+
+1. Push ADVERTISE until it lights.
+2. Push CONTROL until it lights, if the controller must change values.
+3. Type http://\<computer>:9015/st2138-api/v1 in the controller.
+4. Pick the slot of the module that you need. ST 2138 SLOTS shows the numbers.
+
+**Result:** The controller shows the parameters of that module.
+
+#### How to set a value from the test page
+
+1. Push TEST TOOL.
+2. Pick the provider at the target module of the page.
+3. Pick a slot below.
+4. Push the value of a parameter, and type a new one.
+
+**Result:** The page and the console show the new value.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The state screen shows NO TAP. | The Audio Tap does not run on this computer. | Start the Ward-Beck Audio Tap on this computer. If you do not have it, push the NO TAP screen to download it. |
+| The screen shows PORT TAKEN. | Another program on this computer uses port 9015. | Stop that program, or start the Tap with another port in WBS\_ST2138\_PORT. |
+| The controller gets error 403. | CONTROL is off. | Push CONTROL until it lights. |
+| The screen shows LOCAL. | The install profile of the Tap does not serve the network. | Install the Tap again with a profile that announces. |
+
+### M9015 ST 2138 Slots
+
+#### What it is for
+
+This module lists the devices that the Audio Tap offers over ST 2138, with their slot numbers. Use it to find the number that a controller needs.
+
+#### How it works
+
+Each Tap module has a slot of its own and keeps it after a restart. All lines light while a controller follows the changes. More modules with a number follow when there are more than 8 devices.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **List** | Shows the slot number, the name of the module, the number of parameters (P) and the number of commands (C). Push a line to open that slot on the test page. |
+
+#### How to find the slot of a module
+
+1. Look for the name of the module in the list.
+2. Read the number before the name.
+3. Type that number in the controller.
+
+**Result:** The controller opens the correct module.
+
+#### How to look at all parameters of a slot
+
+1. Push the line of the slot.
+2. Look at the test page that opens.
+3. Read the list of parameters and commands.
+
+**Result:** You see each identifier, its type and its value.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The list shows “Not served”. | The provider does not run. | Look at the state screen of ST 2138 PROVIDER. |
+| The test page does not open. | The browser stopped the new window. | Permit new windows for this page, and push the line again. |
+
+### M9015 ST 2138 Heard
+
+#### What it is for
+
+This module lists the ST 2138 providers of other equipment on the network. Use it to pick one for a test or to open it.
+
+#### How it works
+
+The Audio Tap listens on Bonjour for providers that announce themselves as Taps do. It also shows the addresses that you added on the test page. The first push picks the provider for ST 2138 TEST. The second push opens it on the test page.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **List** | Shows the name and the address of each provider. The picked line is marked. Push a line to pick it, and push it again to open the test page. |
+
+#### How to open another provider
+
+1. Push the line of the provider.
+2. Push the same line again.
+3. Pick a slot on the test page.
+
+**Result:** The test page shows the slots and the values of that provider.
+
+#### How to add a provider by its address
+
+1. Push TEST TOOL in ST 2138 PROVIDER.
+2. Type host:port in the address box of the page.
+3. Push ADD on the page.
+4. Look at this list again.
+
+**Result:** The provider is in the list.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| The list shows “Listening…”. | No other provider announces itself. | Add the address on the test page. The standard has no discovery, so many devices do not announce themselves. |
+| Your own Tap is not in the list. | The list shows only other providers. | Look at ST 2138 SLOTS. |
+
+### M9015 ST 2138 Tester
+
+#### What it is for
+
+This module checks one ST 2138 provider against the standard. Use it when a controller cannot work with a device, or before you accept a new device.
+
+#### How it works
+
+The test reads each slot and the first 12 parameters of each, and compares them with the rules of the standard. It also tries to write one read-only field, which the provider must refuse. It tests the provider that you picked in ST 2138 HEARD, or this Tap when you picked none.
+
+#### On the face
+
+| No. | Control | What it does |
+|---|---|---|
+| 1 | **PASS** | Lights when all checks are correct. |
+| 2 | **FAIL** | Lights when one or more checks have a fault. |
+| 3 | **Count screen** | Shows TESTING, then the number of correct checks (✓) and faults (✗). |
+| 4 | **Name line** | Shows the provider that RUN tests. |
+| 5 | **RUN** | Starts the test. |
+
+#### How to test a provider
+
+1. Push the provider in ST 2138 HEARD.
+2. Make sure that its name shows above RUN.
+3. Push RUN.
+4. Wait until the count screen shows numbers.
+
+**Result:** PASS or FAIL lights.
+
+#### How to read what failed
+
+1. Push TEST TOOL in ST 2138 PROVIDER.
+2. Look at WHAT FAILED on the page.
+3. Read each line.
+
+**Result:** You have the slot, the parameter and the rule of each fault.
+
+#### If something is wrong
+
+| What you see or hear | Why | What to do |
+|---|---|---|
+| FAIL lights at once, with one fault. | The provider did not answer. | Test its address and port. Then push RUN again. |
+| A message says that a test runs already. | The Tap makes one test at a time. | Wait until the count screen shows numbers. |
+| RUN tests the other provider, but you want your own Tap. | The picked provider stays picked. | Load the console page again. The name line then shows this Tap. |
+
+#### Good to know
+
+- FULL on the test page checks each parameter, not only the first 12 of a slot.
+<!-- /made:manual -->
+
 ## Front
 
 <!-- made:front -->
