@@ -5,7 +5,7 @@
 //! Why a separate file: the host contract (wbs_plugin::Plugin) is one job. Used by lib.rs (plug() is re-exported) and
 //! by the Tap host, which calls plug().
 
-use wbs_plugin::reply::loads_obj;
+use wbs_plugin::reply::loads_object;
 use wbs_plugin::{json_reply, Plugin, RouteResult};
 
 /// The ST 2138 plugin. Why: the host calls its methods for each request and at the start.
@@ -30,7 +30,7 @@ impl Plugin for St2138 {
         (path == "/api/st2138").then(|| Ok(json_reply(&crate::status(query))))
     }
     fn post(&self, path: &str, body: &str) -> Option<RouteResult> {
-        (path == "/api/st2138").then(|| loads_obj(body).and_then(|body| crate::control(&body)).map(|reply| json_reply(&reply)))
+        (path == "/api/st2138").then(|| loads_object(body).and_then(|body| crate::control(&body)).map(|reply| json_reply(&reply)))
     }
 }
 

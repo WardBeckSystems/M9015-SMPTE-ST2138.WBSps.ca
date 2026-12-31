@@ -443,9 +443,9 @@ pub fn value_type(value: &Value) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wbs_plugin::params::Param;
+    use wbs_plugin::params::Parameter;
 
-    fn entry(parameter: Param, value: Value) -> Entry {
+    fn entry(parameter: Parameter, value: Value) -> Entry {
         Entry { param: parameter, value, rev: 1 }
     }
 
@@ -456,11 +456,11 @@ mod tests {
             version: "2.0.0".into(),
             endpoints: vec![("/api/faders".into(), true, true), ("/api/faders/meters".into(), true, false), ("/api/faders/ch/".into(), false, true)],
             params: vec![
-                entry(Param::number("faders", "faders/3/level", "FADERS 3 · LEVEL", -90.0, 10.0, "dB", 0.5).write("/api/faders", "{\"level\": $v}"), json!(-6.5)),
-                entry(Param::boolean("faders", "faders/3/on", "FADERS 3 · ON").write("/api/faders", "{\"on\": $v}").on_air(), json!(true)),
-                entry(Param::number("faders", "faders/bank", "BANK", 1.0, 4.0, "", 1.0), json!(2)),
-                entry(Param::options("faders", "faders/mode", "MODE", &["VCA", "DCA"]).write("/api/faders", "{\"mode\": $v}"), json!("VCA")),
-                entry(Param::action("faders", "faders/reset", "RESET").write("/api/faders", "{\"reset\": true}"), Value::Null),
+                entry(Parameter::number("faders", "faders/3/level", "FADERS 3 · LEVEL", -90.0, 10.0, "dB", 0.5).write("/api/faders", "{\"level\": $v}"), json!(-6.5)),
+                entry(Parameter::boolean("faders", "faders/3/on", "FADERS 3 · ON").write("/api/faders", "{\"on\": $v}").on_air(), json!(true)),
+                entry(Parameter::number("faders", "faders/bank", "BANK", 1.0, 4.0, "", 1.0), json!(2)),
+                entry(Parameter::options("faders", "faders/mode", "MODE", &["VCA", "DCA"]).write("/api/faders", "{\"mode\": $v}"), json!("VCA")),
+                entry(Parameter::action("faders", "faders/reset", "RESET").write("/api/faders", "{\"reset\": true}"), Value::Null),
             ],
         }
     }

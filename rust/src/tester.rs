@@ -62,7 +62,7 @@ pub fn start_test(address: &str, full: bool) -> Result<(), String> {
         if state.running {
             return Err(format!("testing {} already", state.address));
         }
-        *state = Test { address: address.to_string(), running: true, started: wbs_common::now_f64(), full, ..Default::default() };
+        *state = Test { address: address.to_string(), running: true, started: wbs_common::now_seconds(), full, ..Default::default() };
     }
     let address = address.to_string();
     std::thread::Builder::new()
@@ -77,7 +77,7 @@ pub fn start_test(address: &str, full: bool) -> Result<(), String> {
             state.slots = report.slots;
             state.params = report.params;
             state.by_slot = report.by_slot;
-            state.finished = wbs_common::now_f64();
+            state.finished = wbs_common::now_seconds();
             state.running = false;
             drop(state);
             crate::event(format!("tested {address}: {} pass, {} fail", report.pass, test().fail.len()));

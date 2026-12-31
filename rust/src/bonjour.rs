@@ -51,7 +51,7 @@ pub(crate) fn announce() {
     if want && announced.is_none() {
         let name = format!("WBS ST 2138 {}", wbs_sdp::host_name());
         let properties = [("path", server::BASE), ("api", "st2138-a"), ("ver", model::SPECIFICATION)];
-        if let Ok(service) = mdns_sd::ServiceInfo::new(SERVICE, &name, &wbs_sdp::mdns_host(), wbs_net::host_v4().to_string(), port(), &properties[..]) {
+        if let Ok(service) = mdns_sd::ServiceInfo::new(SERVICE, &name, &wbs_sdp::mdns_host(), wbs_net::host_ip_version_4().to_string(), port(), &properties[..]) {
             let full = service.get_fullname().to_string();
             if daemon.register(service).is_ok() {
                 *announced = Some(full);

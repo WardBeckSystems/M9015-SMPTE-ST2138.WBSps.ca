@@ -140,7 +140,7 @@ fn reader() {
                     }
                     Err(error) => viewed.error = Some(error),
                 }
-                viewed.at = wbs_common::now_f64();
+                viewed.at = wbs_common::now_seconds();
             }
         }
         std::thread::sleep(Duration::from_millis(1000));

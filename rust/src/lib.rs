@@ -48,7 +48,7 @@ use serde_json::{json, Map, Value};
 use std::sync::{Arc, OnceLock};
 use store::save;
 use wbs_common::bind::Binding;
-use wbs_common::now_f64;
+use wbs_common::now_seconds;
 
 /// The maximum number of events in the list. Why: the face shows the last events only.
 const EVENTS: usize = 100;
@@ -77,9 +77,9 @@ pub fn quiet() -> bool {
 ///
 /// Why: the face and the test tool show what changed: CONTROL, the providers, the test results.
 pub(crate) fn event(message: String) {
-    wbs_log::info("ST 2138", &message);
+    wbs_log::information("ST 2138", &message);
     let mut st = state();
-    st.events.push_back((now_f64(), message));
+    st.events.push_back((now_seconds(), message));
     while st.events.len() > EVENTS {
         st.events.pop_front();
     }
@@ -120,7 +120,7 @@ pub(crate) fn listen(port_number: u16, local: bool, every: std::time::Duration, 
     let ip = if local { "127.0.0.1" } else { "0.0.0.0" };
     wbs_common::bind::keep_bound_every(every, "ST 2138", "ST 2138", port_number, local, move || std::net::TcpListener::bind((ip, port_number)), move |listener| {
         std::thread::Builder::new().name("st2138-provider".into()).spawn(move || server::serve(listener, source)).ok();
-        wbs_log::info("ST 2138", &format!("ST 2138 REST on {}:{port_number}{}", if local { "127.0.0.1" } else { "every interface" }, server::BASE));
+        wbs_log::information("ST 2138", &format!("ST 2138 REST on {}:{port_number}{}", if local { "127.0.0.1" } else { "every interface" }, server::BASE));
         // a late bind: announce now (at the start, SERVING is not set yet, and start() announces)
         announce();
     })
@@ -169,7 +169,7 @@ fn providers() -> Vec<Value> {
     if let Some((served_port, _)) = serving() {
         providers.push(json!({"addr": format!("127.0.0.1:{served_port}"), "name": "THIS TAP", "mine": true}));
     }
-    let me = wbs_net::host_v4().to_string();
+    let me = wbs_net::host_ip_version_4().to_string();
     for (address, name) in heard().values() {
         if !(address.starts_with(&format!("{me}:")) && serving().is_some_and(|(served_port, _)| address.ends_with(&format!(":{served_port}")))) {
             providers.push(json!({"addr": address, "name": name, "heard": true}));
@@ -193,7 +193,7 @@ fn mine() -> Vec<Value> {
 ///
 /// Why: the face and the test tool poll it.
 pub fn status(query: &str) -> Value {
-    let query_value = |key: &str| wbs_plugin::reply::qs_first(query, key).filter(|value| !value.trim().is_empty());
+    let query_value = |key: &str| wbs_plugin::reply::query_value(query, key).filter(|value| !value.trim().is_empty());
     let open = query_value("open");
     if let Some(address) = &open {
         consumer::want(address, query_value("slot").and_then(|slot| slot.parse().ok()));

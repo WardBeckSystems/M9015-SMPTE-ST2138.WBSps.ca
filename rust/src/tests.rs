@@ -15,7 +15,7 @@ use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
-use wbs_plugin::params::{Entry, Param};
+use wbs_plugin::params::{Entry, Parameter};
 
 /// A source with two modules (faders, timer) and fixed values. Why: the server runs with no Tap.
 struct Fixture {
@@ -26,15 +26,15 @@ struct Fixture {
 }
 
 /// Gives the fixture's parameters: one of each kind. Why: each Catena type and constraint gets a test.
-fn params() -> Vec<Param> {
+fn params() -> Vec<Parameter> {
     vec![
-        Param::number("faders", "faders/3/level", "FADERS 3 · LEVEL", -90.0, 10.0, "dB", 0.5).write("/api/faders", "{\"level\": $v}"),
-        Param::boolean("faders", "faders/3/on", "FADERS 3 · ON").write("/api/faders", "{\"on\": $v}").on_air(),
-        Param::number("faders", "faders/bank", "BANK", 1.0, 4.0, "", 1.0),
-        Param::options("faders", "faders/mode", "MODE", &["VCA", "DCA"]).write("/api/faders", "{\"mode\": $v}"),
-        Param::text("faders", "faders/name", "NAME").write("/api/faders", "{\"name\": $v}"),
-        Param::action("faders", "faders/reset", "RESET").write("/api/faders", "{\"reset\": true}"),
-        Param::boolean("timer", "timer/a/run", "TIMER A · RUN").write("/api/timer", "{\"run\": $v}"),
+        Parameter::number("faders", "faders/3/level", "FADERS 3 · LEVEL", -90.0, 10.0, "dB", 0.5).write("/api/faders", "{\"level\": $v}"),
+        Parameter::boolean("faders", "faders/3/on", "FADERS 3 · ON").write("/api/faders", "{\"on\": $v}").on_air(),
+        Parameter::number("faders", "faders/bank", "BANK", 1.0, 4.0, "", 1.0),
+        Parameter::options("faders", "faders/mode", "MODE", &["VCA", "DCA"]).write("/api/faders", "{\"mode\": $v}"),
+        Parameter::text("faders", "faders/name", "NAME").write("/api/faders", "{\"name\": $v}"),
+        Parameter::action("faders", "faders/reset", "RESET").write("/api/faders", "{\"reset\": true}"),
+        Parameter::boolean("timer", "timer/a/run", "TIMER A · RUN").write("/api/timer", "{\"run\": $v}"),
     ]
 }
 
