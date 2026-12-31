@@ -1,7 +1,7 @@
 [package]
 name = "wbs-st2138"
 description = "SMPTE ST 2138 (Catena): every Tap module a device of an ST 2138-A REST provider, and an ST 2138 consumer and tester"
-version = "26.12.22"
+version = "26.12.30"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
