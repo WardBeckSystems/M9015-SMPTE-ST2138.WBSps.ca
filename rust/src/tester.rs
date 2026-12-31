@@ -108,8 +108,46 @@ impl Report {
         if ok {
             self.pass += 1;
         } else {
-            self.fail.push(what());
+            self.failed(what());
         }
+    }
+
+    /// Records a failure, cut to LONGEST_LINE; no more than MOST_LINES are kept.
+    ///
+    /// Why: the report repeats what the other side answered, and the page keeps the report.
+    fn failed(&mut self, text: String) {
+        if self.fail.len() < MOST_LINES {
+            self.fail.push(cut(&text));
+        }
+    }
+
+    /// Records a note, as `failed` does. Why: see there.
+    fn noted(&mut self, text: String) {
+        if self.notes.len() < MOST_LINES {
+            self.notes.push(cut(&text));
+        }
+    }
+}
+
+/// The most slots that a test reads. Why: a provider can list slots without end, and each one is many requests.
+const MOST_SLOTS: usize = 64;
+
+/// The most failures, and the most notes, of one report.
+const MOST_LINES: usize = 2000;
+
+/// The most characters of one line of a report.
+const LONGEST_LINE: usize = 300;
+
+/// Gives the first LONGEST_LINE characters of `text`. Why: a reply can have ten megabytes.
+fn cut(text: &str) -> String {
+    text.chars().take(LONGEST_LINE).collect()
+}
+
+/// Gives a reply that was not wanted as a short text. Why: each failure shows it.
+fn short(reply: &Result<(u16, Value), String>) -> String {
+    match reply {
+        Ok((status, body)) => cut(&format!("HTTP {status} {body}")),
+        Err(error) => cut(error),
     }
 }
 
@@ -196,7 +234,7 @@ pub fn check_model(model_json: &Value, slot: u16, report: &mut Report) {
                 report.check(value_type.is_some() && value_type.map(String::from) == type_found, || problem(&format!("value {value} is not a {}", type_found.clone().unwrap_or_default())));
                 if let Some(constraint) = descriptor.get("constraint") {
                     if let Err(error) = in_constraint(constraint, shared, value) {
-                        report.fail.push(problem(&error));
+                        report.failed(problem(&error));
                     } else {
                         report.pass += 1;
                     }
@@ -205,7 +243,7 @@ pub fn check_model(model_json: &Value, slot: u16, report: &mut Report) {
                 report.check(shared.get(reference).is_some(), || problem(&format!("constraint {reference} not shared")));
             }
             if type_found.as_deref() == Some("STRING") && descriptor.get("precision").is_some() {
-                report.fail.push(problem("precision on a STRING"));
+                report.failed(problem("precision on a STRING"));
             }
         }
     };
@@ -238,24 +276,27 @@ pub fn run_test(base: &str, report: &mut Report) {
     match call("GET", &format!("{base}/health"), None) {
         Ok((status, _)) => report.check(status == 200, || format!("/health: HTTP {status}")),
         Err(error) => {
-            report.fail.push(format!("/health: {error}"));
+            report.failed(format!("/health: {error}"));
             return;
         }
     }
     let slots: Vec<u16> = match call("GET", &format!("{base}/devices"), None) {
         Ok((200, devices)) => {
-            let slots: Vec<u16> = devices["slots"].as_array().map(|list| list.iter().filter_map(|slot| slot.as_u64().map(|number| number as u16)).collect()).unwrap_or_default();
+            let slots: Vec<u16> = devices["slots"].as_array().map(|list| list.iter().filter_map(|slot| slot.as_u64().and_then(|number| u16::try_from(number).ok())).collect()).unwrap_or_default();
             report.check(devices.as_object().is_some_and(|object| object.len() == 1) && !slots.is_empty(), || "/devices: not {\"slots\": [..]}".into());
             report.check(slots.iter().collect::<BTreeSet<_>>().len() == slots.len(), || "/devices: a slot twice".into());
             slots
         }
         other => {
-            report.fail.push(format!("/devices: {other:?}"));
+            report.failed(format!("/devices: {}", short(&other)));
             return;
         }
     };
     report.slots = slots.len();
-    for &slot in &slots {
+    if slots.len() > MOST_SLOTS {
+        report.noted(format!("{} slots: only the first {MOST_SLOTS} are tested", slots.len()));
+    }
+    for &slot in slots.iter().take(MOST_SLOTS) {
         let (passes_before, failures_before) = (report.pass, report.fail.len());
         test_slot(base, slot, report);
         report.by_slot.push((slot, report.pass - passes_before, report.fail.len() - failures_before));
@@ -266,7 +307,7 @@ pub fn run_test(base: &str, report: &mut Report) {
     }
     match event_stream_ok(base) {
         Ok(()) => report.pass += 1,
-        Err(error) => report.fail.push(format!("/connect: {error}")),
+        Err(error) => report.failed(format!("/connect: {error}")),
     }
 }
 
@@ -278,7 +319,7 @@ fn test_slot(base: &str, slot: u16, report: &mut Report) {
         let model_json = match call("GET", &format!("{base}/{slot}"), None) {
             Ok((200, model_json)) => model_json,
             other => {
-                report.fail.push(format!("slot {slot}: {other:?}"));
+                report.failed(format!("slot {slot}: {}", short(&other)));
                 return;
             }
         };
@@ -290,27 +331,44 @@ fn test_slot(base: &str, slot: u16, report: &mut Report) {
         for (oid, descriptor) in params.iter().take(how_many) {
             match call("GET", &format!("{base}/{slot}/param/{oid}"), None) {
                 Ok((200, reply)) => report.check(reply["oid"] == *oid && reply["param"]["type"] == descriptor["type"], || format!("slot {slot}: /param/{oid} differs from the model")),
-                other => report.fail.push(format!("slot {slot}: /param/{oid}: {other:?}")),
+                other => report.failed(format!("slot {slot}: /param/{oid}: {}", short(&other))),
             }
             match call("GET", &format!("{base}/{slot}/param-info/{oid}"), None) {
                 Ok((200, reply)) => report.check(reply["info"]["oid"] == *oid && reply["info"]["type"] == descriptor["type"], || format!("slot {slot}: /param-info/{oid} differs")),
-                other => report.fail.push(format!("slot {slot}: /param-info/{oid}: {other:?}")),
+                other => report.failed(format!("slot {slot}: /param-info/{oid}: {}", short(&other))),
             }
             if !oid.starts_with("get_") {
                 match call("GET", &format!("{base}/{slot}/value/{oid}"), None) {
                     Ok((200, value)) => report.check(model::value_type(&value).map(String::from) == type_name(&descriptor["type"]), || format!("slot {slot}: /value/{oid} {value} is not its type")),
-                    Ok((503, _)) => report.notes.push(format!("slot {slot}: {oid} not read yet")),
-                    other => report.fail.push(format!("slot {slot}: /value/{oid}: {other:?}")),
+                    Ok((503, _)) => report.noted(format!("slot {slot}: {oid} not read yet")),
+                    other => report.failed(format!("slot {slot}: /value/{oid}: {}", short(&other))),
                 }
             }
         }
         match call("GET", &format!("{base}/{slot}/languages"), None) {
             Ok((200, languages)) => report.check(languages.is_array(), || format!("slot {slot}: /languages is not a list")),
-            other => report.fail.push(format!("slot {slot}: /languages: {other:?}")),
+            other => report.failed(format!("slot {slot}: /languages: {}", short(&other))),
         }
         // A read-only parameter refuses a write (403), whatever the CONTROL setting is.
         if let Ok((status, _)) = call("PUT", &format!("{base}/{slot}/value/product"), Some(&json!({"string_value": "x"}))) {
             report.check(status == 403 || status == 401, || format!("slot {slot}: PUT product answered {status}, not 403"));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A provider that answers with long texts, again and again, does not make a report without end.
+    #[test]
+    fn a_report_has_a_limit() {
+        let mut report = Report::default();
+        for _ in 0..MOST_LINES + 10 {
+            report.check(false, || "é".repeat(LONGEST_LINE * 3));
+            report.noted("é".repeat(LONGEST_LINE * 3));
+        }
+        assert_eq!((report.fail.len(), report.notes.len()), (MOST_LINES, MOST_LINES));
+        assert!(report.fail.iter().chain(&report.notes).all(|line| line.chars().count() == LONGEST_LINE));
     }
 }

@@ -244,6 +244,16 @@ fn a_rebound_host_reads_nothing() {
     assert!(answer.starts_with("HTTP/1.1 200"), "no Host (a script): {answer}");
 }
 
+/// `connect` is the name of the push stream, not a slot: a value asked of it is a 404, and the request is answered.
+#[test]
+fn the_push_stream_is_no_slot() {
+    let (_, address) = serve();
+    for path in ["connect/value/product", "connect/languages", "connect/param/product"] {
+        let answer = raw(&address, format!("GET /st2138-api/v1/{path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").as_bytes());
+        assert!(answer.starts_with("HTTP/1.1 404"), "{path}: {answer}");
+    }
+}
+
 /// A split UTF-8 escape is a 404, not a panic; a 1 MiB header line gets 431 or a close (Tap #76).
 #[test]
 fn bad_requests_do_not_hurt() {
@@ -316,4 +326,23 @@ fn an_unlisted_address_reads_and_does_not_write() {
     }
     assert_eq!(ask("GET", "/1/value/faders_bank", "", "192.0.2.99").status, 200);
     wbs_common::guard::set_control_peers(None);
+}
+
+/// A caller chooses a host and an object, never another path of that host.
+#[test]
+fn an_address_and_an_identifier_choose_no_other_path() {
+    let good = "http://10.0.0.5:9090/st2138-api/v1";
+    for address in ["10.0.0.5:9090", "http://10.0.0.5:9090/", "http://10.0.0.5:9090/st2138-api/v1", "10.0.0.5:9090/api/other?", "10.0.0.5:9090?x=", "10.0.0.5:9090#x"] {
+        assert_eq!(consumer::base_of(address), good, "{address}");
+    }
+    // A listener that counts its callers: a refused identifier makes no call.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    for oid in ["../../../../api/other", "level?x=1", "level#", "a/%2e%2e/b", "a\\b", "", "a//b"] {
+        for answer in [consumer::command(&address, 0, oid, None), consumer::set(&address, 0, oid, &json!(1)), consumer::value(&address, 0, oid)] {
+            assert!(answer.unwrap()["error"].as_str().unwrap().contains("not the identifier"), "{oid}");
+        }
+    }
+    assert!(listener.accept().is_err(), "a call was made");
 }

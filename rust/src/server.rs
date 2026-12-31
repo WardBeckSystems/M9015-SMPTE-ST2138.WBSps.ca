@@ -275,7 +275,9 @@ pub fn answer(source: &dyn Source, devices: &[Device], request: &Request) -> Ans
     match (method, segments.as_slice()) {
         ("GET" | "HEAD", ["health"]) => status(200),
         ("GET", ["devices"]) => ok(json!({"slots": devices.iter().map(|device| device.slot).collect::<Vec<_>>()})),
-        (_, [slot, ..]) if *slot != "connect" && find(devices, slot).is_none() => error_answer(404, format!("no device in slot {slot}")),
+        // `GET /connect` is a stream; connection() serves it
+        (_, ["connect"]) => error_answer(405, format!("{method} not here")),
+        (_, [slot, ..]) if find(devices, slot).is_none() => error_answer(404, format!("no device in slot {slot}")),
         ("GET", [slot]) => ok(devices[find(devices, slot).unwrap()].json(detail(request.headers.get("detail-level")))),
         ("GET", [_, "languages"]) => ok(json!(["en"])),
         ("GET", [_, "language-pack", _]) => error_answer(404, "the names are English only"),
@@ -444,6 +446,8 @@ fn connect(source: &dyn Source, stream: &mut TcpStream, cors: &str, detail: &str
 /// Handles one connection: a request, and its answer or its stream. Why: serve() runs it in a thread for each client.
 pub fn connection(source: &dyn Source, mut stream: TcpStream) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    // A caller that asks for a long answer and never reads it must not hold its place.
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let request = match read_request(&stream) {
         Ok(request) => request,
         Err(Unread::TooLarge) => return request::refuse_too_large(&mut stream),
