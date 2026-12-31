@@ -15,7 +15,7 @@ use crate::{model, port, quiet, server, serving, state, SERVICE};
 /// Why: the announcement and the browse share one daemon.
 fn mdns() -> Option<&'static mdns_sd::ServiceDaemon> {
     static DAEMON: OnceLock<Option<mdns_sd::ServiceDaemon>> = OnceLock::new();
-    DAEMON.get_or_init(|| match mdns_sd::ServiceDaemon::new() {
+    DAEMON.get_or_init(|| match wbs_net::service_daemon() {
         Ok(daemon) => Some(daemon),
         Err(error) => {
             wbs_log::warn("ST 2138", &format!("Bonjour off: {error}"));
