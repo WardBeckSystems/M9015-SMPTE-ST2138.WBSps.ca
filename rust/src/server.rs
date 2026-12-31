@@ -275,7 +275,9 @@ pub fn answer(source: &dyn Source, devices: &[Device], request: &Request) -> Ans
     match (method, segments.as_slice()) {
         ("GET" | "HEAD", ["health"]) => status(200),
         ("GET", ["devices"]) => ok(json!({"slots": devices.iter().map(|device| device.slot).collect::<Vec<_>>()})),
-        (_, [slot, ..]) if *slot != "connect" && find(devices, slot).is_none() => error_answer(404, format!("no device in slot {slot}")),
+        // `GET /connect` is a stream; connection() serves it
+        (_, ["connect"]) => error_answer(405, format!("{method} not here")),
+        (_, [slot, ..]) if find(devices, slot).is_none() => error_answer(404, format!("no device in slot {slot}")),
         ("GET", [slot]) => ok(devices[find(devices, slot).unwrap()].json(detail(request.headers.get("detail-level")))),
         ("GET", [_, "languages"]) => ok(json!(["en"])),
         ("GET", [_, "language-pack", _]) => error_answer(404, "the names are English only"),

@@ -244,6 +244,16 @@ fn a_rebound_host_reads_nothing() {
     assert!(answer.starts_with("HTTP/1.1 200"), "no Host (a script): {answer}");
 }
 
+/// `connect` is the name of the push stream, not a slot: a value asked of it is a 404, and the request is answered.
+#[test]
+fn the_push_stream_is_no_slot() {
+    let (_, address) = serve();
+    for path in ["connect/value/product", "connect/languages", "connect/param/product"] {
+        let answer = raw(&address, format!("GET /st2138-api/v1/{path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n").as_bytes());
+        assert!(answer.starts_with("HTTP/1.1 404"), "{path}: {answer}");
+    }
+}
+
 /// A split UTF-8 escape is a 404, not a panic; a 1 MiB header line gets 431 or a close (Tap #76).
 #[test]
 fn bad_requests_do_not_hurt() {
