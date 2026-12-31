@@ -16,17 +16,32 @@ use std::time::{Duration, Instant};
 
 /// Gives the API's base URL (Uniform Resource Locator, http://host:port/st2138-api/v1) of "host:port" or a URL.
 ///
-/// Why: the user can type an address in any of these forms.
+/// Only the host and the port are kept: what stands after them (a path, a question mark) is left out.
+///
+/// Why: the user can type an address in any of these forms. The Tap makes the call, so an address must not choose
+/// another path of that host (or of the Tap itself).
 pub fn base_of(address: &str) -> String {
     let host_port = address.trim().trim_end_matches('/');
     let host_port = host_port.strip_prefix("http://").unwrap_or(host_port);
-    let host_port = host_port.split("/st2138-api").next().unwrap_or(host_port);
+    let host_port = host_port.split(['/', '?', '#', '\\']).next().unwrap_or(host_port);
     format!("http://{host_port}{}", crate::server::BASE)
 }
 
-/// Gives an HTTP agent with a 4 second timeout. Why: a provider that does not answer must not block the face.
+/// Gives the URL of `what` ("value", "command") of the object `oid` in a slot, or the reason why `oid` is not one.
+///
+/// Why: an identifier comes from the caller, and "..", a question mark or an escape in it would make another path.
+fn object_address(address: &str, slot: u16, what: &str, oid: &str) -> Result<String, String> {
+    let named = |part: &str| !part.is_empty() && part != "." && part != ".." && part.chars().all(|character| character.is_alphanumeric() || "_-.:~ ".contains(character));
+    if !oid.trim_start_matches('/').split('/').all(named) {
+        return Err(format!("{oid:?} is not the identifier of an object"));
+    }
+    Ok(format!("{}/{slot}/{what}/{oid}", base_of(address)))
+}
+
+/// Gives an HTTP agent with a 4 second timeout that follows no redirect. Why: a provider that does not answer must not
+/// block the face, and it must not send the call to another host.
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).build()
+    ureq::AgentBuilder::new().timeout(Duration::from_secs(4)).redirects(0).build()
 }
 
 /// Sends a request and gives (status, JSON (JavaScript Object Notation) or null). An HTTP error status is a result, not
@@ -179,18 +194,18 @@ fn done(what: String, result: Result<(u16, Value), String>) -> Result<Value, Str
 
 /// Sets a value on a provider (PUT …/value/{oid}). Why: POST /api/st2138 {"set"}.
 pub fn set(address: &str, slot: u16, oid: &str, value: &Value) -> Result<Value, String> {
-    done(format!("{slot}/{oid} = {value}"), call("PUT", &format!("{}/{slot}/value/{oid}", base_of(address)), Some(value)))
+    done(format!("{slot}/{oid} = {value}"), object_address(address, slot, "value", oid).and_then(|url| call("PUT", &url, Some(value))))
 }
 
 /// Runs a command on a provider (POST …/command/{oid}?respond=true). Why: POST /api/st2138 {"command"}.
 pub fn command(address: &str, slot: u16, oid: &str, value: Option<&Value>) -> Result<Value, String> {
-    let url = format!("{}/{slot}/command/{oid}?respond=true", base_of(address));
-    done(format!("{slot}/{oid}"), call("POST", &url, value))
+    let url = object_address(address, slot, "command", oid);
+    done(format!("{slot}/{oid}"), url.and_then(|url| call("POST", &format!("{url}?respond=true"), value)))
 }
 
 /// Gets one value now (GET …/value/{oid}). Why: POST /api/st2138 {"get"}.
 pub fn value(address: &str, slot: u16, oid: &str) -> Result<Value, String> {
-    done(format!("{slot}/{oid}"), call("GET", &format!("{}/{slot}/value/{oid}", base_of(address)), None))
+    done(format!("{slot}/{oid}"), object_address(address, slot, "value", oid).and_then(|url| call("GET", &url, None)))
 }
 
 /// The tester's API, re-exported. Why: the paths consumer::run_test … stayed the same after the tester moved.

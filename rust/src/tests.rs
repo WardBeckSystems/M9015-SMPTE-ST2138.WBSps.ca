@@ -317,3 +317,22 @@ fn an_unlisted_address_reads_and_does_not_write() {
     assert_eq!(ask("GET", "/1/value/faders_bank", "", "192.0.2.99").status, 200);
     wbs_common::guard::set_control_peers(None);
 }
+
+/// A caller chooses a host and an object, never another path of that host.
+#[test]
+fn an_address_and_an_identifier_choose_no_other_path() {
+    let good = "http://10.0.0.5:9090/st2138-api/v1";
+    for address in ["10.0.0.5:9090", "http://10.0.0.5:9090/", "http://10.0.0.5:9090/st2138-api/v1", "10.0.0.5:9090/api/other?", "10.0.0.5:9090?x=", "10.0.0.5:9090#x"] {
+        assert_eq!(consumer::base_of(address), good, "{address}");
+    }
+    // A listener that counts its callers: a refused identifier makes no call.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    for oid in ["../../../../api/other", "level?x=1", "level#", "a/%2e%2e/b", "a\\b", "", "a//b"] {
+        for answer in [consumer::command(&address, 0, oid, None), consumer::set(&address, 0, oid, &json!(1)), consumer::value(&address, 0, oid)] {
+            assert!(answer.unwrap()["error"].as_str().unwrap().contains("not the identifier"), "{oid}");
+        }
+    }
+    assert!(listener.accept().is_err(), "a call was made");
+}

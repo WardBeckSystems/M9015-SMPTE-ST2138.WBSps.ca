@@ -444,6 +444,8 @@ fn connect(source: &dyn Source, stream: &mut TcpStream, cors: &str, detail: &str
 /// Handles one connection: a request, and its answer or its stream. Why: serve() runs it in a thread for each client.
 pub fn connection(source: &dyn Source, mut stream: TcpStream) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    // A caller that asks for a long answer and never reads it must not hold its place.
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
     let request = match read_request(&stream) {
         Ok(request) => request,
         Err(Unread::TooLarge) => return request::refuse_too_large(&mut stream),
