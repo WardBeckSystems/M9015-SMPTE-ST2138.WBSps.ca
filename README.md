@@ -293,32 +293,7 @@ Hold the model number M9015 for 0.6 s: the board opens.
 <!-- made:use -->
 Open the XTM at [#discovery-9](https://xtm.wbsps.ca/#discovery-9) and [#discovery](https://xtm.wbsps.ca/#discovery). The [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap) must run on the same computer.
 
-**M9015 ST 2138 Provider**
-
-1. PUSH ADVERTISE until it lights: controllers see it.
-2. WATCH CONTROL: lit lets clients set.
-3. PUSH TEST TOOL to open the test page.
-4. WATCH the screen: LOCAL, SERVED or ANNOUNCED.
-
-**M9015 ST 2138 Slots**
-
-1. WATCH P and C: parameters and commands.
-2. PUSH a line to open its slot.
-3. WATCH the test page show that slot.
-
-**M9015 ST 2138 Heard**
-
-1. WATCH the list. Each line is a provider.
-2. PUSH a line to pick that provider.
-3. PUSH it again to open the test page.
-4. WATCH the test page show its slots.
-
-**M9015 ST 2138 Tester**
-
-1. PICK a provider in the list beside it.
-2. PUSH RUN to start the test.
-3. WATCH the count show TESTING.
-4. WATCH PASS or FAIL light up.
+The steps of each job are in the [Manual](#manual).
 <!-- /made:use -->
 
 ## Controls
