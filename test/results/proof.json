@@ -6,96 +6,104 @@
    "unit": "api",
    "status": "skipped",
    "why": "--no-api",
-   "date": "2026-12-26T18:24:59Z",
-   "fingerprint": "ed990967f8be1d2c153d553f6ad889f82d211a419ec145a202abf96544db7bc8",
-   "shellCommit": "e5939b927be67392c8cd1bfc35970b674c0579ad",
-   "moduleCommit": "253b89876257c02beebc11dd2de4f9b91ab11a6c",
+   "date": "2026-12-31T19:36:35Z",
+   "fingerprint": "53ec9fafbdb04b6ffff4ef942d7aa27a977b641155062eded0ed32c70d176941",
+   "shellCommit": "d7595f9c8616b9f7eef14dcadcb651ff5351822b",
+   "moduleCommit": "d6e389bbbc0cb864c935d0ac6d38b3c5fbd3538d",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "f6532894e189"
+   "dependencies": "d7a3ddc6458b"
   },
   "checks": {
    "format": 1,
    "unit": "checks",
    "status": "skipped",
    "why": "none listed",
-   "date": "2026-12-26T18:24:59Z",
-   "fingerprint": "ed990967f8be1d2c153d553f6ad889f82d211a419ec145a202abf96544db7bc8",
-   "shellCommit": "e5939b927be67392c8cd1bfc35970b674c0579ad",
-   "moduleCommit": "253b89876257c02beebc11dd2de4f9b91ab11a6c",
+   "date": "2026-12-31T23:41:01Z",
+   "fingerprint": "53ec9fafbdb04b6ffff4ef942d7aa27a977b641155062eded0ed32c70d176941",
+   "shellCommit": "882f8b48904169ebe51fdf0a8711e92c3fc41209",
+   "moduleCommit": "d6e389bbbc0cb864c935d0ac6d38b3c5fbd3538d",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "f6532894e189"
+   "dependencies": "d7a3ddc6458b"
   },
   "golden": {
    "format": 1,
    "unit": "golden",
    "status": "pass",
    "why": "1 view(s) as stored",
-   "date": "2026-12-26T18:24:59Z",
-   "fingerprint": "ed990967f8be1d2c153d553f6ad889f82d211a419ec145a202abf96544db7bc8",
-   "shellCommit": "e5939b927be67392c8cd1bfc35970b674c0579ad",
-   "moduleCommit": "253b89876257c02beebc11dd2de4f9b91ab11a6c",
+   "date": "2026-12-31T23:41:01Z",
+   "fingerprint": "53ec9fafbdb04b6ffff4ef942d7aa27a977b641155062eded0ed32c70d176941",
+   "shellCommit": "882f8b48904169ebe51fdf0a8711e92c3fc41209",
+   "moduleCommit": "d6e389bbbc0cb864c935d0ac6d38b3c5fbd3538d",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "f6532894e189"
+   "dependencies": "d7a3ddc6458b"
   },
   "links": {
    "format": 1,
    "unit": "links",
    "status": "pass",
-   "why": "4 pages, 20 links, external skipped",
-   "date": "2026-12-26T18:24:59Z",
-   "fingerprint": "ed990967f8be1d2c153d553f6ad889f82d211a419ec145a202abf96544db7bc8",
-   "shellCommit": "e5939b927be67392c8cd1bfc35970b674c0579ad",
-   "moduleCommit": "253b89876257c02beebc11dd2de4f9b91ab11a6c",
+   "why": "6 pages (built-in check: relative paths; no anchors, no outside hosts)",
+   "date": "2026-12-31T23:41:01Z",
+   "fingerprint": "53ec9fafbdb04b6ffff4ef942d7aa27a977b641155062eded0ed32c70d176941",
+   "shellCommit": "882f8b48904169ebe51fdf0a8711e92c3fc41209",
+   "moduleCommit": "d6e389bbbc0cb864c935d0ac6d38b3c5fbd3538d",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "f6532894e189"
+   "dependencies": "d7a3ddc6458b"
   },
   "rust": {
    "format": 1,
    "unit": "rust",
    "status": "skipped",
    "why": "--no-rust",
-   "date": "2026-12-26T18:24:59Z",
-   "fingerprint": "ed990967f8be1d2c153d553f6ad889f82d211a419ec145a202abf96544db7bc8",
-   "shellCommit": "e5939b927be67392c8cd1bfc35970b674c0579ad",
-   "moduleCommit": "253b89876257c02beebc11dd2de4f9b91ab11a6c",
+   "date": "2026-12-31T19:36:35Z",
+   "fingerprint": "53ec9fafbdb04b6ffff4ef942d7aa27a977b641155062eded0ed32c70d176941",
+   "shellCommit": "d7595f9c8616b9f7eef14dcadcb651ff5351822b",
+   "moduleCommit": "d6e389bbbc0cb864c935d0ac6d38b3c5fbd3538d",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "f6532894e189"
+   "dependencies": "d7a3ddc6458b"
   }
  },
  "sets": {
-  "f6532894e189": [
+  "d7a3ddc6458b": [
+   "SUB MODULE - SMPTE-ST2138.WBSps.ca/.github/complexity-baseline.json",
+   "SUB MODULE - SMPTE-ST2138.WBSps.ca/.github/workflows/complexity.yml",
+   "SUB MODULE - SMPTE-ST2138.WBSps.ca/.github/workflows/test.yml",
+   "SUB MODULE - SMPTE-ST2138.WBSps.ca/BLOCKS.md",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/LICENSE",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/NOTICE",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/README.md",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/TEST.md",
+   "SUB MODULE - SMPTE-ST2138.WBSps.ca/blocks.json",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/docs/bucket.png",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/docs/front-m9015-st-2138-slots.png",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/docs/front.png",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/docs/pcb.png",
+   "SUB MODULE - SMPTE-ST2138.WBSps.ca/manual.json",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/midi/README.md",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/midi/profile.json",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/module-interface.json",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/module.json",
+   "SUB MODULE - SMPTE-ST2138.WBSps.ca/rust-toolchain.toml",
+   "SUB MODULE - SMPTE-ST2138.WBSps.ca/rust/Cargo.lock",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/rust/Cargo.toml",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/rust/build.rs",
    "SUB MODULE - SMPTE-ST2138.WBSps.ca/rust/examples/use_it.rs",
